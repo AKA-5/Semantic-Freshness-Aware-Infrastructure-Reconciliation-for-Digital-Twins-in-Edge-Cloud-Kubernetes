@@ -13,3 +13,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Author photos for the paper's biographies: local only, never committed
+paper/images/author-*
+
+# Overleaf source zip (contains author photos and the proposal PDF): never committed
+paper-update/

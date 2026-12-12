@@ -16,32 +16,36 @@ g = w.groupby(["workload", "window"])[["sustained_gap", "delay"]].mean().reset_i
 fig, axs = plt.subplots(1, 2, figsize=(8, 3.2))
 for wl in WL:
     d = g[g.workload == wl]
-    axs[0].plot(d.window, d.sustained_gap, marker="o", label=wl)
-    axs[1].plot(d.window, d.delay, marker="o", label=wl)
+    axs[0].plot(d.window, d.sustained_gap, marker="o", label=f"{wl} (Our Work)")
+    axs[1].plot(d.window, d.delay, marker="o", label=f"{wl} (Our Work)")
 axs[0].set_ylabel("Sustained gap"); axs[1].set_ylabel("Delay after a real jump (ticks)")
+fig.suptitle("Persistence policy (Our Work): w = 1 is proposed, w > 1 is the smoothing ablation", fontsize=9)
 for a in axs: a.set_xlabel("Moving-average window w (1 = no smoothing)"); a.grid(alpha=.3)
-axs[0].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig2_window.png", dpi=300); plt.close()
+axs[0].legend(fontsize=7); axs[1].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig2_window.png", dpi=300); plt.close()
 
 # ---- Figure 3: EdgeSimPy results ----
 e = pd.read_csv("results/edgesimpy_results.csv")
-order = ["event", "periodic_matched", "persistence"]
-names = {"event": "Event (raw)", "periodic_matched": "Periodic (matched)", "persistence": "Persistence"}
+order = ["event", "cooldown_matched", "periodic_matched", "persistence"]
+names = {"event": "Event raw (Baseline)", "cooldown_matched": "Event + cooldown, matched (Baseline)",
+         "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
+bw = 0.2
 fig, axs = plt.subplots(1, 3, figsize=(10, 3.2))
 for ax, col, ttl in zip(axs, ["migrations", "sustained_gap", "load_imbalance"],
                         ["Migrations per run", "Sustained gap", "Load imbalance"]):
     for k, p in enumerate(order):
         m = [e[(e.workload == wl) & (e.policy == p)][col] for wl in WL]
-        ax.bar(np.arange(3) + k * 0.27, [x.mean() for x in m], 0.27, yerr=[x.std() for x in m],
+        ax.bar(np.arange(3) + k * bw, [x.mean() for x in m], bw, yerr=[x.std() for x in m],
                capsize=2, label=names[p])
-    ax.set_xticks(np.arange(3) + 0.27); ax.set_xticklabels(WL, fontsize=8); ax.set_title(ttl, fontsize=10)
-axs[0].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig3_edgesimpy.png", dpi=300); plt.close()
+    ax.set_xticks(np.arange(3) + 1.5 * bw); ax.set_xticklabels(WL, fontsize=8); ax.set_title(ttl, fontsize=10)
+fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", ncol=4, fontsize=8, frameon=False)
+plt.tight_layout(rect=(0, .08, 1, 1)); plt.savefig("results/fig3_edgesimpy.png", dpi=300); plt.close()
 
 # ---- Phase 2 paired statistics (persistence minus comparator) ----
 rng = np.random.default_rng(0); rows = []
 def ci(x): m = [rng.choice(x, len(x)).mean() for _ in range(5000)]; return np.percentile(m, [2.5, 97.5])
 for wl in WL:
     a = e[(e.workload == wl) & (e.policy == "persistence")].sort_values("seed")
-    for comp in ("periodic_matched", "event"):
+    for comp in ("periodic_matched", "event", "cooldown_matched"):
         b = e[(e.workload == wl) & (e.policy == comp)].sort_values("seed")
         for m in ("recs", "migrations", "sustained_gap", "load_imbalance"):
             d = a[m].values - b[m].values; lo, hi = ci(d)

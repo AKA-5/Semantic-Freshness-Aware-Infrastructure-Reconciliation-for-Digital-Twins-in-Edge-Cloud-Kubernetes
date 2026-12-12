@@ -1,7 +1,8 @@
 """
 Phase 1: standalone simulation (main experiment).
 Per-service reconciliation, 3 workloads, 50 seeds, same traces for every policy,
-ablation (smoothing on/off), paired 95% bootstrap CIs.
+ablation (smoothing on/off), cost-matched periodic and cost-matched event-driven-with-cooldown
+baselines, paired 95% bootstrap CIs.
 Run from repo root:  python src/phase1_experiment.py
 Outputs: results/final_raw.csv, final_table.csv, final_stats.csv, matched_T.csv, fig1_tradeoff.png
 """
@@ -18,7 +19,7 @@ WORKLOADS = {  # drift_std, jump_prob, spike_prob, spike_len (ticks)
     "spiky": (0.5, 0.01, 0.08, 7),
 }
 
-def make_trace(seed, drift, jump_p, spike_p, spike_len):
+def make_trace(seed, drift, jump_p, spike_p, spike_len, spike_amp=10):
     rng = random.Random(seed)
     sust = np.zeros((T, S)); true = np.zeros((T, S)); jumps = []
     for s in range(S):
@@ -29,14 +30,16 @@ def make_trace(seed, drift, jump_p, spike_p, spike_len):
                 j = rng.choice([-8, 8]); d += j; jumps.append((s, t, np.sign(j)))
             d = max(1.0, min(60.0, d))
             if left == 0 and rng.random() < spike_p: left = spike_len
-            sust[t, s] = d; true[t, s] = d + (10 if left > 0 else 0)
+            sust[t, s] = d; true[t, s] = d + (spike_amp if left > 0 else 0)
             left = max(0, left - 1)
     return sust, true, jumps
 
-def run(sust, true, jumps, kind, window=W, thr=THR, c=CONF, interval=50):
-    """Per-service reconciliation. Each (service, tick) update counts as one reconciliation."""
+def run(sust, true, jumps, kind, window=W, thr=THR, c=CONF, interval=50, cool=0):
+    """Per-service reconciliation. Each (service, tick) update counts as one reconciliation.
+    kind="cooldown": event-driven, but a service is not reconciled again within `cool` ticks
+    of its previous reconciliation (the usual industry damping, e.g. autoscaler cooldowns)."""
     hist, dt = [], np.full(S, BASE)
-    last = sust[0].copy(); pend = np.zeros(S, int)
+    last = sust[0].copy(); pend = np.zeros(S, int); lastfire = np.full(S, -10**9)
     events = []; gs = gr = 0.0
     for t in range(T):
         tele = t % TELE == 0
@@ -45,10 +48,11 @@ def run(sust, true, jumps, kind, window=W, thr=THR, c=CONF, interval=50):
         fire = np.zeros(S, bool)
         if kind == "periodic": fire[:] = (t % interval == 0)
         elif kind == "event": fire = np.abs(dt - last) > thr
+        elif kind == "cooldown": fire = (np.abs(dt - last) > thr) & (t - lastfire >= cool)
         elif kind == "persistence" and tele:
             pend = np.where(np.abs(dt - last) > thr, pend + 1, 0); fire = pend >= c
         for s in np.where(fire)[0]:
-            events.append((t, s, last[s], dt[s])); last[s] = dt[s]; pend[s] = 0
+            events.append((t, s, last[s], dt[s])); last[s] = dt[s]; pend[s] = 0; lastfire[s] = t
         gs += np.mean(np.abs(last - sust[t])); gr += np.mean(np.abs(last - true[t]))
     false = sum(abs(sust[t, s] - prev) <= NEED for t, s, prev, _ in events)
     by_s = {s: [(t, new) for t, ss, _, new in events if ss == s] for s in range(S)}
@@ -61,23 +65,35 @@ def run(sust, true, jumps, kind, window=W, thr=THR, c=CONF, interval=50):
     return dict(recs=len(events), false_recs=false, sustained_gap=gs / T, raw_gap=gr / T,
                 delay=float(np.mean(delays)) if delays else np.nan)
 
+def match_periodic(target):
+    """Periodic interval whose reconciliation count is closest to `target`."""
+    return min(range(5, 101), key=lambda k: abs(S * math.ceil(T / k) - target))
+
+def match_cooldown(data, target, thr=THR):
+    """Cooldown (ticks) whose mean reconciliation count over `data` is closest to `target`."""
+    recs = {k: np.mean([run(*d, "cooldown", window=1, thr=thr, cool=k)["recs"] for d in data])
+            for k in range(5, 301, 5)}
+    return min(recs, key=lambda k: abs(recs[k] - target))
+
 def boot_ci(x, rng, n=5000):
     x = np.asarray(x); m = [rng.choice(x, len(x)).mean() for _ in range(n)]
     return np.percentile(m, [2.5, 97.5])
 
 if __name__ == "__main__":
-    rows, sweep, matchedT = [], [], {}
+    rows, sweep, matchedT, matchedC = [], [], {}, {}
     for wname, p in WORKLOADS.items():
         data = [make_trace(s, *p) for s in range(N_SEEDS)]
         sem_recs = np.mean([run(*d, "persistence", window=1)["recs"] for d in data])
-        Tm = min(range(5, 101), key=lambda k: abs(S * math.ceil(T / k) - sem_recs))
+        Tm = match_periodic(sem_recs)
+        Cm = match_cooldown(data, sem_recs)
         pols = {"Event raw": dict(kind="event", window=1),
                 "Event MA": dict(kind="event"),
                 "Persistence (proposed)": dict(kind="persistence", window=1),
                 "Persistence + MA (w=3)": dict(kind="persistence", window=3),
                 "Periodic T=50": dict(kind="periodic"),
-                f"Periodic matched (T={Tm})": dict(kind="periodic", interval=Tm)}
-        matchedT[wname] = Tm
+                f"Periodic matched (T={Tm})": dict(kind="periodic", interval=Tm),
+                "Event cooldown matched": dict(kind="cooldown", window=1, cool=Cm)}
+        matchedT[wname] = Tm; matchedC[wname] = Cm
         for pn, kw in pols.items():
             for seed, d in enumerate(data):
                 rows.append(dict(workload=wname, policy=pn, seed=seed, **run(*d, **kw)))
@@ -87,7 +103,7 @@ if __name__ == "__main__":
                               gap=np.mean([x["sustained_gap"] for x in r])))
     df = pd.DataFrame(rows).replace(r"Periodic matched \(T=\d+\)", "Periodic matched", regex=True)
     df.to_csv("results/final_raw.csv", index=False)
-    pd.Series(matchedT, name="matched_T").to_csv("results/matched_T.csv")
+    pd.DataFrame({"matched_T": matchedT, "matched_cooldown": matchedC}).to_csv("results/matched_T.csv")
     cols = ["recs", "false_recs", "sustained_gap", "raw_gap", "delay"]
     tab = df.groupby(["workload", "policy"])[cols].agg(["mean", "std"]).round(2)
     tab.to_csv("results/final_table.csv"); print(tab.to_string())
@@ -96,7 +112,7 @@ if __name__ == "__main__":
     rng = np.random.default_rng(0); st = []
     for w in WORKLOADS:
         sem = df[(df.workload == w) & (df.policy == "Persistence (proposed)")].sort_values("seed")
-        for comp in ("Periodic matched", "Event raw", "Event MA", "Persistence + MA (w=3)"):
+        for comp in ("Periodic matched", "Event raw", "Event cooldown matched", "Event MA", "Persistence + MA (w=3)"):
             oth = df[(df.workload == w) & (df.policy == comp)].sort_values("seed")
             for m in cols:
                 diff = sem[m].values - oth[m].values; lo, hi = boot_ci(diff, rng)
@@ -107,14 +123,18 @@ if __name__ == "__main__":
     print(sdf[sdf.metric.isin(["recs", "sustained_gap", "delay"])].to_string(index=False))
 
     # Figure: cost vs sustained gap, periodic frontier line, one panel per workload
+    LEGEND = {"Event raw": "Event raw (Baseline)", "Event MA": "Event MA (Baseline)",
+              "Persistence + MA (w=3)": "Persistence + MA, w=3 (Our Work, ablation)",
+              "Event cooldown matched": "Event + cooldown, matched (Baseline)",
+              "Persistence (proposed)": "Persistence (Our Work)", "Periodic matched": "Periodic matched (Baseline)"}
     sw = pd.DataFrame(sweep); fig, axs = plt.subplots(1, 3, figsize=(13, 4), sharey=False)
-    mk = {"Event raw": "^", "Event MA": "v", "Persistence + MA (w=3)": "D", "Persistence (proposed)": "o", "Periodic matched": "s"}
+    mk = {"Event raw": "^", "Event MA": "v", "Event cooldown matched": "P", "Persistence + MA (w=3)": "D", "Persistence (proposed)": "o", "Periodic matched": "s"}
     for ax, w in zip(axs, WORKLOADS):
-        f = sw[sw.workload == w]; ax.plot(f.recs, f.gap, "-", color="gray", label="Periodic (sweep of T)")
+        f = sw[sw.workload == w]; ax.plot(f.recs, f.gap, "-", color="gray", label="Periodic, sweep of T (Baseline)")
         for pn, m in mk.items():
             q = df[(df.workload == w) & (df.policy == pn)]
-            ax.scatter(q.recs.mean(), q.sustained_gap.mean(), marker=m, s=70, label=pn, zorder=3)
+            ax.scatter(q.recs.mean(), q.sustained_gap.mean(), marker=m, s=70, label=LEGEND[pn], zorder=3)
         ax.set_title(w); ax.set_xlabel("Reconciliations (per-service, 1000 ticks)"); ax.grid(alpha=.3)
-    axs[0].set_ylabel("Sustained gap (lower is better)"); axs[0].legend(fontsize=7)
-    plt.tight_layout(); plt.savefig("results/fig1_tradeoff.png", dpi=300)
+    axs[0].set_ylabel("Sustained gap (lower is better)"); fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", ncol=3, fontsize=9, frameon=False)
+    plt.tight_layout(rect=(0, .13, 1, 1)); plt.savefig("results/fig1_tradeoff.png", dpi=300)
     print("\nSaved results/fig1_tradeoff.png")
