@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 import phase1_experiment as P          # constants + trace generator (single source of truth)
 
 REPO_URL = "https://github.com/AKA-5/Semantic-Freshness-Aware-Infrastructure-Reconciliation-for-Digital-Twins-in-Edge-Cloud-Kubernetes"
-OUT_PDF = os.path.join(ROOT, "Final_Poster.pdf")
+OUT_PDF = os.environ.get("POSTER_OUT", os.path.join(ROOT, "Final_Poster.pdf"))
 TRACE = dict(workload="default", seed=4, service=3, t_end=500)   # illustrative window of a real simulated trace
 
 # ------------------------------------------------------------------ palette
@@ -28,6 +28,7 @@ NAVY, TEAL, ORANGE, SLATE, INK, MUTED = "#0B2A4A", "#0E9F8E", "#E8743B", "#6B7A9
 WLC = {"drift-heavy": "#4C6EF5", "default": "#9C36B5", "spiky": "#D9A400"}
 WL = ["drift-heavy", "default", "spiky"]
 PER, EVT, MAT = "Persistence (proposed)", "Event raw", "Periodic matched"
+COOL = "Event cooldown matched"
 
 # ------------------------------------------------------------------ data
 R = lambda f: pd.read_csv(os.path.join(ROOT, "results", f))
@@ -71,16 +72,35 @@ sp_len = P.WORKLOADS["spiky"][3]; min_ep = (2 - 1) * P.TELE + 1
 check("c=2 on spiky is the weak case: episodes of min_ep ticks pass, spikes last longer", c2_sp.max() < 10 and sp_len >= min_ep)
 check("c>=3 gains all >= 10%", sens[sens.c >= 3].gap_gain_pct.min() >= 9.5)
 # Phase 2
-check("Phase 2 migrations vs matched periodic never significant", not any(E_(w, "periodic_matched", "migrations", "significant") for w in WL))
+check("Phase 2 migrations vs matched periodic significant and lower on every workload", all(E_(w, "periodic_matched", "migrations", "significant") and E_(w, "periodic_matched", "migrations", "mean_diff") < 0 for w in WL))
+check("Phase 2 migrations vs matched cooldown significant and lower on every workload", all(E_(w, "cooldown_matched", "migrations", "significant") and E_(w, "cooldown_matched", "migrations", "mean_diff") < 0 for w in WL))
+check("Phase 2 gap, load imbalance vs matched cooldown significant and lower", all(E_(w, "cooldown_matched", m, "significant") and E_(w, "cooldown_matched", m, "mean_diff") < 0 for w in WL for m in ("sustained_gap", "load_imbalance")))
 check("Phase 2 gap lower than matched periodic, significant, all workloads", all(E_(w, "periodic_matched", "sustained_gap", "significant") and E_(w, "periodic_matched", "sustained_gap", "mean_diff") < 0 for w in WL))
 gap2 = [abs(E_(w, "periodic_matched", "sustained_gap", "mean_diff")) for w in WL]
 imb_p = [E_(w, "periodic_matched", "load_imbalance", "mean_diff") for w in WL]
 imb_sig = sum(bool(E_(w, "periodic_matched", "load_imbalance", "significant")) for w in WL)
 check("Phase 2 imbalance better than matched periodic on every workload", all(x < 0 for x in imb_p))
 check("Phase 2 event-driven imbalance lower on spiky (significant)", E_("spiky", "event", "load_imbalance", "significant") and E_("spiky", "event", "load_imbalance", "mean_diff") > 0)
-recs2 = [E_(w, "periodic_matched", "recs", "mean_diff") for w in WL]
-check("Phase 2 persistence used more reconciliations than matched periodic", all(x > 0 for x in recs2))
-aoi = (P.TELE - 1) / 2
+recs2 = [E_(w, vs, "recs", "mean_diff") for w in WL for vs in ("periodic_matched", "cooldown_matched")]
+check("Phase 2 matched periodic and cooldown within 3.3 reconciliations of persistence", all(abs(x) <= 3.3 for x in recs2))
+check("Phase 1 persistence beats cooldown on gap and delay, significant, all workloads", all(S_(w, COOL, m, "significant") and S_(w, COOL, m, "mean_diff") < 0 for w in WL for m in ("sustained_gap", "delay")))
+cool_gap_red = [r0(100 * (1 - mean(w, PER, "sustained_gap") / mean(w, COOL, "sustained_gap"))) for w in WL]
+cool_dly_red = [r0(100 * (1 - mean(w, PER, "delay") / mean(w, COOL, "delay"))) for w in WL]
+mig_per_red = [r0(100 * (1 - mg[(w, "persistence")] / mg[(w, "periodic_matched")])) for w in WL]
+mig_cool_red = [r0(100 * (1 - mg[(w, "persistence")] / mg[(w, "cooldown_matched")])) for w in WL]
+gapc = [abs(E_(w, "cooldown_matched", "sustained_gap", "mean_diff")) for w in WL]
+check("all six migration comparisons (periodic and cooldown) significant", all(E_(w, vs, "migrations", "significant") for w in WL for vs in ("periodic_matched", "cooldown_matched")))
+# spike sweep and break-even (results/spike_sweep.csv, results/breakeven.csv)
+spg = pd.read_csv(os.path.join(ROOT, "results", "spike_sweep.csv")).groupby(["spike_amp", "policy"])[["recs", "sustained_gap", "delay"]].mean().reset_index()
+SP = lambda pol: spg[spg.policy == pol].set_index("spike_amp")
+sp_p, sp_c, sp_m, sp_t6 = SP("Persistence"), SP("Event + cooldown (matched)"), SP("Periodic (matched)"), SP("Event-driven, theta=6")
+check("spike sweep: persistence gap below matched cooldown and matched periodic at every amplitude", all(sp_p.sustained_gap[a] < sp_c.sustained_gap[a] and sp_p.sustained_gap[a] < sp_m.sustained_gap[a] for a in sp_p.index))
+big = [a for a in sp_p.index if a >= 6]; ratio6 = [sp_t6.recs[a] / sp_p.recs[a] for a in big]
+check("spike sweep: raised threshold needs at least 1.6x persistence reconciliations for amplitude >= 6", min(ratio6) >= 1.6)
+be = pd.read_csv(os.path.join(ROOT, "results", "breakeven.csv"))
+bev = be[(be.phase == "EdgeSimPy") & (be.actions == "migrations") & (be.vs == "event")].set_index("workload")
+check("break-even prices for event-driven positive on drift-heavy and default", bev.alpha_star["drift-heavy"] > 0 and bev.alpha_star["default"] > 0)
+aoi = (P.TELE - 1) / 2  # Age of Information under periodic sampling (control, not a ranking metric)
 
 # ------------------------------------------------------------------ figures
 try:
@@ -109,40 +129,55 @@ front = {w: periodic_frontier(w) for w in WL}
 for w in WL:   # frontier recomputation must agree with the committed Periodic T=50 rows
     k50 = [x for x in front[w] if x[0] == 50][0]
     check(f"frontier matches committed Periodic T=50 ({w})", abs(k50[1] - mean(w, "Periodic T=50", "recs")) < 1e-9 and abs(k50[2] - mean(w, "Periodic T=50", "sustained_gap")) < 1e-9)
-fig, axs = plt.subplots(1, 3, figsize=px(1930, 480))
+fig, axs = plt.subplots(1, 3, figsize=px(1930, 340))
 for ax, w in zip(axs, WL):
     f = front[w]; ax.plot([x[1] for x in f], [x[2] for x in f], "-", color="#B3BDC9", lw=5, zorder=1)
-    for p, col, mk, sz in ((MAT, SLATE, "s", 700), (EVT, ORANGE, "^", 800), (PER, TEAL, "o", 1100)):
+    for p, col, mk, sz in ((MAT, SLATE, "s", 700), (COOL, "#8E5BD1", "P", 800), (EVT, ORANGE, "^", 800), (PER, TEAL, "o", 1100)):
         ax.scatter(mean(w, p, "recs"), mean(w, p, "sustained_gap"), s=sz, c=col, marker=mk, edgecolor="white", linewidth=3, zorder=3)
     ax.set_title(w); ax.set_xlabel("Reconciliations (1000 ticks, 6 services)")
     ax.margins(x=.08, y=.12)
 axs[0].set_ylabel("Sustained gap ↓")
-h = [plt.Line2D([], [], color="#B3BDC9", lw=5), plt.Line2D([], [], color=SLATE, marker="s", ls="", ms=16), plt.Line2D([], [], color=ORANGE, marker="^", ls="", ms=18), plt.Line2D([], [], color=TEAL, marker="o", ls="", ms=20)]
-fig.legend(h, ["Periodic, sweep of interval T (Baseline)", "Periodic matched to persistence (Baseline)", "Event-driven raw (Baseline)", "Persistence (Our Work)"], loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(.5, 1.04))
-fig.tight_layout(rect=(0, 0, 1, .78)); save(fig, "fig1.svg")
+h = [plt.Line2D([], [], color="#B3BDC9", lw=5), plt.Line2D([], [], color=SLATE, marker="s", ls="", ms=16), plt.Line2D([], [], color="#8E5BD1", marker="P", ls="", ms=18), plt.Line2D([], [], color=ORANGE, marker="^", ls="", ms=18), plt.Line2D([], [], color=TEAL, marker="o", ls="", ms=20)]
+fig.legend(h, ["Periodic, sweep of interval T (Baseline)", "Periodic matched to persistence (Baseline)", "Event + cooldown, matched (Baseline)", "Event-driven raw (Baseline)", "Persistence (Our Work)"], loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(.5, 1.04))
+fig.tight_layout(rect=(0, 0, 1, .74)); save(fig, "fig1.svg")
 
 # Fig 2: moving-average window
 g = win.groupby(["workload", "window"])[["sustained_gap", "delay"]].mean().reset_index()
-fig, axs = plt.subplots(2, 1, figsize=px(900, 640), sharex=True)
+fig, axs = plt.subplots(2, 1, figsize=px(900, 370), sharex=True)
 for ax, col, lab in zip(axs, ["sustained_gap", "delay"], ["Sustained gap ↓", "Delay (ticks) ↓"]):
     for w in WL:
         d = g[g.workload == w]; ax.plot(d.window, d[col], "-o", color=WLC[w], lw=4.5, ms=13, label=f"{w} (Our Work)")
-    ax.set_ylabel(lab, fontsize=20); ax.margins(y=.15)
+    ax.set_ylabel(lab, fontsize=16); ax.margins(y=.18)
 axs[1].set_xlabel("Moving-average window w  (1 = no smoothing)"); axs[1].set_xticks([1, 2, 3, 5, 8])
 h, l = axs[0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=15, bbox_to_anchor=(.5, 1.01))
-fig.tight_layout(rect=(0, 0, 1, .92)); save(fig, "fig2.svg")
+fig.tight_layout(rect=(0, 0, 1, .88)); save(fig, "fig2.svg")
 
 # Fig 3: EdgeSimPy
-names = {"event": "Event-driven raw (Baseline)", "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
-cols = {"event": ORANGE, "periodic_matched": SLATE, "persistence": TEAL}
-fig, axs = plt.subplots(1, 3, figsize=px(1930, 380))
+names = {"event": "Event-driven raw (Baseline)", "cooldown_matched": "Event + cooldown, matched (Baseline)", "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
+cols = {"event": ORANGE, "cooldown_matched": "#8E5BD1", "periodic_matched": SLATE, "persistence": TEAL}
+fig, axs = plt.subplots(1, 3, figsize=px(1930, 262))
 for ax, col, ttl in zip(axs, ["migrations", "sustained_gap", "load_imbalance"], ["Migrations per run", "Sustained gap", "Load imbalance"]):
     for k, p in enumerate(names):
         m = [ed[(ed.workload == w) & (ed.policy == p)][col] for w in WL]
-        ax.bar(np.arange(3) + (k - 1) * .27, [x.mean() for x in m], .25, yerr=[x.std() for x in m], capsize=5, color=cols[p], error_kw=dict(lw=2, ecolor="#33414f"))
+        ax.bar(np.arange(3) + (k - 1.5) * .2, [x.mean() for x in m], .19, yerr=[x.std() for x in m], capsize=4, color=cols[p], error_kw=dict(lw=2, ecolor="#33414f"))
     ax.set_xticks(range(3)); ax.set_xticklabels(WL, fontsize=19); ax.set_title(ttl); ax.grid(axis="x", visible=False)
-fig.legend([plt.Rectangle((0, 0), 1, 1, color=cols[p]) for p in names], list(names.values()), loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(.5, 1.03))
-fig.tight_layout(rect=(0, 0, 1, .82)); save(fig, "fig3.svg")
+fig.legend([plt.Rectangle((0, 0), 1, 1, color=cols[p]) for p in names], list(names.values()), loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(.5, 1.06))
+fig.tight_layout(rect=(0, 0, 1, .80)); save(fig, "fig3.svg")
+
+# Fig 5: spike-amplitude sweep (default workload, 30 seeds, baselines re-matched at each amplitude)
+SPSTY = {"Persistence": (TEAL, "o", "Persistence (Our Work)"), "Event-driven": (ORANGE, "^", "Event-driven (Baseline)"),
+         "Event-driven, theta=6": ("#D9A400", "v", "Event-driven, θ=6 (Baseline)"), "Event + cooldown (matched)": ("#8E5BD1", "P", "Event + cooldown, matched (Baseline)"),
+         "Periodic (matched)": (SLATE, "s", "Periodic, matched (Baseline)")}
+fig, axs = plt.subplots(1, 2, figsize=px(1930, 350))
+for pol, (col, mk, lab) in SPSTY.items():
+    q = spg[spg.policy == pol]
+    axs[0].plot(q.spike_amp, q.recs, "-", marker=mk, color=col, lw=4.5, ms=15, label=lab)
+    axs[1].plot(q.spike_amp, q.sustained_gap, "-", marker=mk, color=col, lw=4.5, ms=15, label=lab)
+axs[0].set_yscale("log"); axs[0].set_ylabel("Reconciliations (log) ↓"); axs[1].set_ylabel("Sustained gap ↓")
+for ax in axs:
+    ax.axvline(8, color="#8795A4", lw=3, ls="-."); ax.set_xlabel("Spike amplitude a (real jump = 8)"); ax.set_xticks([2, 4, 6, 8, 10, 12, 14])
+h, l = axs[0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=19, bbox_to_anchor=(.5, 1.02))
+fig.tight_layout(rect=(0, 0, 1, .86)); save(fig, "fig5.svg")
 
 # Fig 4: one real simulated trace (illustrative window) -- validated against the repo's run()
 def per_service(true_s, sust_s, kind, t_end):
@@ -181,7 +216,7 @@ save(fig, "fig4.svg"); n_ev, n_pe = len(ev_e), len(ev_p)
 def cls(p): return "hl" if p == PER else ""
 def mini(w):
     rows = "".join(f'<tr class="{cls(p)}"><td>{n}</td><td>{mean(w,p,"recs"):.0f}</td><td>{mean(w,p,"false_recs"):.1f}</td><td>{mean(w,p,"sustained_gap"):.2f}</td><td>{mean(w,p,"delay"):.0f}</td></tr>'
-                   for p, n in ((MAT, "Periodic (Baseline) [4]"), (EVT, "Event-driven (Baseline)"), (PER, "Persistence (Our Work)")))
+                   for p, n in ((MAT, "Periodic (Baseline) [29]"), (COOL, "Cooldown (Baseline) [13]"), (EVT, "Event-driven (Baseline) [17]"), (PER, "Persistence (Our Work)")))
     return f'<div class="mini"><div class="mh" style="border-color:{WLC[w]}">{w}</div><table class="t"><tr><th></th><th>Recs</th><th>False</th><th>Gap</th><th>Delay</th></tr>{rows}</table></div>'
 def sens_table():
     hdr = "".join(f'<th colspan="3" style="border-bottom:6px solid {WLC[w]}">{w}</th>' for w in WL)
@@ -202,12 +237,21 @@ qr = _q.svg_inline(dark=NAVY, border=1, scale=10).replace("<svg ", f'<svg viewBo
 svg = lambda n: f'<img src="{n}" style="width:100%;display:block">'
 cmin = (P.CONF - 1) * P.TELE + 1; dlo, dhi = (P.CONF - 1) * P.TELE, P.CONF * P.TELE - 1
 
+bf = lambda v: f"{v:.0f}" if abs(v) >= 10 else f"{v:.1f}"
 HTML = open(os.path.join(os.path.dirname(__file__), "poster_template.html"), encoding="utf-8").read()
 subs = {
  "GAP": rng(gap_red), "DLY": rng(dly_red), "REC": rng(rec_red), "MIG": rng(mig_red), "SLOW": rng(slower),
  "THETA": f"{P.THR:g}", "C": P.CONF, "DELTA": P.TELE, "CMIN": cmin, "DLO": dlo, "DHI": dhi, "AOI": f"{aoi:g}", "NEED": f"{P.NEED:g}",
  "TICKS": P.T, "SERV": P.S, "SEEDS": P.N_SEEDS, "P2SEEDS": 10,
  "WLROWS": wl_rows, "MINIS": "".join(mini(w) for w in WL), "SENS": sens_table(),
+ "CGAP": rng(cool_gap_red), "CDLY": rng(cool_dly_red), "MIGPER": rng(mig_per_red), "MIGCOOL": rng(mig_cool_red), "GAPC": f"{min(gapc):.1f}–{max(gapc):.1f}",
+ "RECMAX": f"{max(abs(x) for x in recs2):.1f}",
+ "SPREC": f"{r0(sp_p.recs.min())}–{r0(sp_p.recs.max())}", "SPGAP": f"{sp_p.sustained_gap.min():.2f}–{sp_p.sustained_gap.max():.2f}",
+ "TH6LO": f"{min(ratio6):.1f}", "TH6HI": f"{max(ratio6):.1f}",
+ "TH2GAP": r0(100 * (1 - sp_t6.sustained_gap[2] / sp_p.sustained_gap[2])), "TH2DLY": r0(100 * (1 - sp_t6.delay[2] / sp_p.delay[2])),
+ "CG2": f"{sp_c.sustained_gap[2]:.2f}", "CG14": f"{sp_c.sustained_gap[14]:.2f}",
+ "BE": "".join(f'<tr><td><i>{w}</i></td><td>{bf(bev.alpha_star[w])}</td><td>{bf(bev.ci_lo[w])}–{bf(bev.ci_hi[w])}</td></tr>' for w in WL),
+ "FIG5": svg("fig5.svg"),
  "NSET": n_set, "SGLO": sg_lo, "SGHI": sg_hi, "C2LO": r0(c2_sp.min()), "C2HI": r0(c2_sp.max()), "SPLEN": sp_len,
  "GAP2": f"{min(gap2):.1f}–{max(gap2):.1f}", "IMB": f"{min(abs(x) for x in imb_p):.1f}–{max(abs(x) for x in imb_p):.1f}", "IMBSIG": imb_sig,
  "IMBEVT": f"{E_('spiky','event','load_imbalance','mean_diff'):.1f}", "RECS2": f"{min(recs2):.0f}–{max(recs2):.0f}",

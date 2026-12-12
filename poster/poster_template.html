@@ -7,7 +7,7 @@
 html, body { width: 3178px; height: 4494px; background: #E9EEF4; font-family: 'Inter', 'DejaVu Sans', sans-serif; color: #14202E;
   -webkit-print-color-adjust: exact; print-color-adjust: exact }
 .page { width: 3178px; height: 4494px; overflow: hidden; display: flex; flex-direction: column }
-header { height: 450px; background: linear-gradient(115deg, #0B2A4A 0%, #14487C 100%); color: #fff; padding: 34px 80px 30px;
+header { height: 420px; background: linear-gradient(115deg, #0B2A4A 0%, #14487C 100%); color: #fff; padding: 24px 80px 20px;
   display: flex; justify-content: space-between; align-items: center; gap: 60px }
 h1 { font-size: 98px; line-height: 1.04; font-weight: 800; letter-spacing: -2px }
 .authors { font-size: 48px; font-weight: 650; margin-top: 20px }
@@ -18,20 +18,20 @@ h1 { font-size: 98px; line-height: 1.04; font-weight: 800; letter-spacing: -2px 
 .chips span { background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.35); border-radius: 40px; padding: 4px 24px; font-size: 30px; font-weight: 600 }
 .qr { background: #fff; border-radius: 24px; padding: 20px 20px 14px; text-align: center; color: #0B2A4A; font-size: 26px; font-weight: 700; flex: none }
 .qr svg { width: 250px; height: 250px; display: block; margin: 0 auto 6px }
-main { flex: 1; padding: 34px 70px 0; display: flex; flex-direction: column; gap: 30px; min-height: 0 }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; height: 180px }
+main { flex: 1; padding: 22px 70px 0; display: flex; flex-direction: column; gap: 18px; min-height: 0 }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; height: 160px }
 .tile { background: #fff; border-radius: 26px; padding: 14px 30px; border-left: 20px solid var(--c); box-shadow: 0 4px 18px rgba(11,42,74,.10) }
 .tile .big { font-size: 92px; font-weight: 800; color: var(--c); line-height: 1.05; letter-spacing: -2px }
 .tile .big small { font-size: 44px; font-weight: 700; letter-spacing: 0 }
 .tile .lab { font-size: 29px; line-height: 1.2; color: #2B3A4B; margin-top: 4px }
 .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; min-height: 0 }
-.rA { flex: 825 } .rB { flex: 410 } .rC { flex: 1010 } .rD { flex: 765 } .rE { flex: 530 } .rF { flex: 0 0 auto }
+.rA { flex: 880 } .rB { flex: 430 } .rC { flex: 1100 } .rD2 { flex: 800 } .rD { flex: 720 } .rE { flex: 400 } .rF { flex: 0 0 auto }
 .col { display: flex; flex-direction: column; gap: 30px; min-height: 0 }
-.card { background: #fff; border-radius: 26px; padding: 24px 36px 22px; box-shadow: 0 4px 18px rgba(11,42,74,.10); display: flex; flex-direction: column; min-height: 0; flex: 1 }
+.card { background: #fff; border-radius: 26px; padding: 16px 30px 14px; box-shadow: 0 4px 18px rgba(11,42,74,.10); display: flex; flex-direction: column; min-height: 0; flex: 1 }
 .span2 { grid-column: span 2 } .span3 { grid-column: span 3 }
 h2 { font-size: 44px; font-weight: 800; color: #0B2A4A; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; flex: none }
 h2 .n { background: #0E9F8E; color: #fff; border-radius: 50%; width: 56px; height: 56px; font-size: 32px; display: grid; place-items: center; flex: none }
-p, li { font-size: 31px; line-height: 1.32 }
+p, li { font-size: 26px; line-height: 1.25 }
 ul { list-style: none }
 li { margin-bottom: 9px }
 .q { background: #FFF4EC; border-left: 10px solid #E8743B; border-radius: 14px; padding: 12px 22px; font-size: 33px; font-weight: 650; margin-top: auto; line-height: 1.28 }
@@ -44,18 +44,19 @@ table.t { border-collapse: collapse; width: 100%; font-size: 27px }
 .t th:first-child, .t td:first-child { text-align: left }
 .t td { padding: 4px 8px; text-align: right; border-top: 2px solid #E1E8EF; font-weight: 700 }
 .t tr.hl td { background: #DDF3F0; color: #07685D }
-.minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 12px }
+.minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 10px }
+.minis .t { font-size: 23px } .minis .t th, .minis .t td { padding: 3px 5px }
 .mh { font-size: 30px; font-weight: 800; border-bottom: 6px solid; margin-bottom: 4px; padding-bottom: 0 }
 .sens td, .sens th { text-align: center; padding: 6px 3px; font-size: 28px } .sens td { border: 3px solid #fff; font-weight: 700 }
 .sens th:first-child { text-align: left }
 .cap { font-size: 24px; color: #51606F; line-height: 1.25; margin-top: 6px }
-.setup { display: grid; grid-template-columns: 1.3fr 1.1fr 1fr; gap: 50px; flex: 1; min-height: 0 }
+.setup { display: grid; grid-template-columns: 1.3fr 1.1fr 1fr; gap: 44px; flex: 1; min-height: 0 }
 .setup h3 { font-size: 30px; font-weight: 800; color: #0E9F8E; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px }
-.setup li, .setup p { font-size: 28px; line-height: 1.28; margin-bottom: 6px }
+.setup li, .setup p { font-size: 24px; line-height: 1.22; margin-bottom: 3px }
 .chip { display: inline-block; border-radius: 10px; padding: 0 12px; color: #fff; font-weight: 700; font-size: 26px }
-.url { font-family: 'DejaVu Sans Mono', monospace; font-size: 23px; word-break: break-all; color: #0B2A4A; background: #EEF4FA; border-radius: 12px; padding: 12px 16px; line-height: 1.3 }
+.url { font-family: 'DejaVu Sans Mono', monospace; font-size: 19px; word-break: break-all; color: #0B2A4A; background: #EEF4FA; border-radius: 12px; padding: 12px 16px; line-height: 1.3 }
 .code { font-family: 'DejaVu Sans Mono', monospace; font-size: 26px; background: #0B2A4A; color: #E8F6F4; border-radius: 12px; padding: 10px 16px; margin: 4px 0 10px; line-height: 1.35 }
-.refs p { font-size: 22px; line-height: 1.25; margin-bottom: 6px; break-inside: avoid }
+.refs p { font-size: 21px; line-height: 1.22; margin-bottom: 4px; break-inside: avoid }
 .refs.two { columns: 3 }
 .mini .t td:first-child { white-space: nowrap }
 .refs .rn { font-weight: 700; color: #0B2A4A }
@@ -86,8 +87,8 @@ footer { height: 56px; padding: 0 80px; display: flex; align-items: center; just
   <section class="row rA">
     <div class="col">
       <div class="card" style="flex:1.32"><h2><span class="n">1</span>Problem</h2>
-        <p>A Digital Twin that drives orchestration <i>[1]</i> can turn <i>every telemetry change</i> into an action such as a pod migration, which costs bandwidth, energy and compute.</p>
-        <p><i>Event-driven</i> designs (Baseline) churn on noise bursts; <i>periodic</i> designs (Baseline) are cheap but slow to follow real changes.</p>
+        <p>A Digital Twin that drives orchestration <i>[5]</i> can turn <i>every telemetry change</i> into an action such as a pod migration, which costs bandwidth, energy and compute.</p>
+        <p><i>Event-driven</i> designs (Baseline) <i>[17]</i> churn on noise bursts; <i>periodic</i> designs (Baseline) <i>[29]</i> are cheap but slow to follow real changes; a <i>cooldown</i> (Baseline) <i>[13]</i> limits how often, not which samples trigger.</p>
         <div class="q">When is a deviation large <i>and lasting</i> enough to act on?</div></div>
       <div class="card"><h2><span class="n">2</span>Research question</h2>
         <p class="rq">Under dynamic edge-cloud workloads, can a persistence-based reconciliation policy (Our Work) reduce unnecessary infrastructure updates while following the sustained demand at least as well as a periodic policy (Baseline) of equal cost?</p></div>
@@ -99,7 +100,7 @@ footer { height: 56px; padding: 0 80px; display: flex; align-items: center; just
       <p>Proposed: <i>θ = %%THETA%%, c = %%C%%</i> on raw telemetry.</p>
       <p>Deviations shorter than <i>%%CMIN%% ticks</i> cannot trigger an update.</p>
       <p>A persistent shift is acted on after <i>%%DLO%%–%%DHI%% ticks</i> (ideal bound).</p>
-      <div class="note"><i>Not a new algorithm:</i> a debounce / hysteresis rule (cf. the Kubernetes HPA stabilization window <i>[2]</i>). Our contribution is a controlled evaluation with injected ground truth.</div></div>
+      <div class="note"><i>Not a new algorithm:</i> a debounce / hysteresis rule (cf. the Kubernetes HPA stabilization window <i>[12]</i>). Our contribution is a controlled evaluation with injected ground truth.</div></div>
     <div class="card"><h2><span class="n">4</span>What it does on a real trace</h2>
       %%FIG4%%
       <p class="cap">One service, %%TWL%% workload, seed %%TSEED%%, ticks 0–%%TEND%% (Phase 1 simulator). Event-driven (Baseline) reacts to spikes and noise; persistence (Our Work) waits for %%C%% consecutive deviating samples.</p></div>
@@ -112,12 +113,13 @@ footer { height: 56px; padding: 0 80px; display: flex; align-items: center; just
         <table class="t"><tr><th>Workload</th><th>σ drift</th><th>p jump</th><th>p spike</th><th>Spike ticks</th><th>Matched T</th></tr>%%WLROWS%%</table></div>
       <div><h3>Policies</h3>
         <ul><li><span class="chip" style="background:#0E9F8E">Persistence (Our Work)</span> θ = %%THETA%%, c = %%C%%, raw telemetry</li>
-        <li><span class="chip" style="background:#E8743B">Event-driven (Baseline)</span> acts when a sample deviates by &gt; θ = %%THETA%%</li>
-        <li><span class="chip" style="background:#6B7A90">Periodic (Baseline)</span> every T ticks, <i>matched</i> to persistence's count <i>[4]</i></li>
+        <li><span class="chip" style="background:#E8743B">Event-driven (Baseline)</span> acts when a sample deviates by &gt; θ = %%THETA%% <i>[17]</i></li>
+        <li><span class="chip" style="background:#6B7A90">Periodic (Baseline)</span> every T ticks, <i>matched</i> to persistence's count <i>[29]</i></li>
+        <li><span class="chip" style="background:#8E5BD1">Cooldown (Baseline)</span> event-driven, but no reconciliation within D ticks of the last one (D = 45–70, matched) <i>[13]</i></li>
         <li><span class="chip" style="background:#51606F">MA ablation (Our Work)</span> 3-sample moving average</li></ul></div>
       <div><h3>Metrics · Phase 2</h3>
         <ul><li><i>Reconciliations</i> (one = one possible migration)</li><li><i>Sustained gap</i> to demand without spikes</li><li><i>Delay</i> after an injected jump</li><li><i>False reconciliations</i> (sustained demand moved ≤ %%NEED%%)</li></ul>
-        <p style="margin-top:4px"><i>Phase 2:</i> EdgeSimPy <i>[3]</i> sample topology (6 edge servers, 6 services), %%P2SEEDS%% seeds; adds migrations and load imbalance.</p></div>
+        <p style="margin-top:4px"><i>Phase 2:</i> EdgeSimPy <i>[21]</i> sample topology (6 edge servers, 6 services), %%P2SEEDS%% seeds; adds migrations and load imbalance.</p></div>
     </div></div></section>
 
   <section class="row rC">
@@ -128,6 +130,7 @@ footer { height: 56px; padding: 0 80px; display: flex; align-items: center; just
       <ul class="two" style="margin-top:10px">
         <li>At equal cost, persistence (Our Work) beats periodic (Baseline) on gap and delay in every workload (paired 95% intervals exclude zero).</li>
         <li>Against event-driven (Baseline) it needs far fewer reconciliations and false updates, but reacts slower and, on two workloads, tracks less closely.</li>
+        <li>Against cooldown (Baseline) <i>[13]</i> at the same budget: sustained gap %%CGAP%%% lower and reaction %%CDLY%%% sooner (all intervals exclude zero).</li>
       </ul></div>
     <div class="card"><h2><span class="n">7</span>Smoothing does not help</h2>
       %%FIG2%%
@@ -135,49 +138,67 @@ footer { height: 56px; padding: 0 80px; display: flex; align-items: center; just
       <li>A moving average only adds lag: <i>persistence is the effective component</i>.</li></ul></div>
   </section>
 
+  <section class="row rD2">
+    <div class="card span2"><h2><span class="n">8</span>Where persistence stops paying off</h2>
+      %%FIG5%%
+      <ul class="two" style="margin-top:10px">
+        <li>Persistence (Our Work) keeps %%SPREC%% reconciliations and a %%SPGAP%% gap at every spike amplitude, and beats matched periodic and matched cooldown on gap at every one.</li>
+        <li>The cooldown's gap grows from %%CG2%% to %%CG14%% as spikes grow, because more of its budget goes to spikes.</li>
+        <li>Raised threshold θ = 6 (Baseline) is better only for small spikes: at a = 2 it uses the same budget with %%TH2GAP%%% lower gap and %%TH2DLY%% shorter delay.</li>
+        <li>From a ≥ 6 it needs %%TH6LO%%–%%TH6HI%% times persistence's reconciliations: use an amplitude threshold when spikes are known to be small, persistence otherwise.</li>
+      </ul></div>
+    <div class="card"><h2><span class="n">9</span>Cost-weighted break-even</h2>
+      <p style="margin-bottom:8px">Migration price α at which persistence is cheaper than event-driven (Baseline): <i>J = gap + α·migrations/H</i>.</p>
+      <table class="t"><tr><th>Workload</th><th>α*</th><th>95% CI</th></tr>%%BE%%</table>
+      <div class="note" style="margin-top:14px">Persistence is cheaper above α* (tracking-error ticks per migration). Against matched cooldown and periodic (Baseline), it has the lower gap and fewer migrations, so no price is needed.</div></div>
+  </section>
+
   <section class="row rD">
-    <div class="card"><h2><span class="n">8</span>Sensitivity</h2>
+    <div class="card"><h2><span class="n">10</span>Sensitivity</h2>
       <p style="margin-bottom:8px"><i>Sustained-gap reduction (%)</i> of persistence (Our Work) vs matched periodic (Baseline), by θ and c</p>
       %%SENS%%
       <ul style="margin-top:12px"><li>Persistence (Our Work) wins in all %%NSET%% settings (%%SGLO%%–%%SGHI%%%).</li>
       <li>Weak case: spiky with c = 2 (%%C2LO%%–%%C2HI%%%): episodes of 6 ticks pass the rule and spikes last %%SPLEN%%.</li></ul></div>
-    <div class="card span2"><h2><span class="n">9</span>Phase 2: inside EdgeSimPy</h2>
+    <div class="card span2"><h2><span class="n">11</span>Phase 2: inside EdgeSimPy</h2>
       %%FIG3%%
       <ul class="two" style="margin-top:10px">
-        <li>%%MIG%%% fewer migrations than event-driven (Baseline); sustained gap %%GAP2%% lower than matched periodic (Baseline).</li>
-        <li>Migrations versus matched periodic (Baseline): no significant difference.</li>
-        <li>Load imbalance: %%IMB%% better than matched periodic (Baseline), significant on %%IMBSIG%% of 3; event-driven (Baseline) balances best on spiky (%%IMBEVT%% lower).</li>
-        <li>Matched periodic (Baseline) ran 6 reconciliations short of target (tick 0 is used for placement); persistence (Our Work) used %%RECS2%% more.</li>
+        <li>%%MIG%%% fewer migrations than event-driven (Baseline); %%MIGPER%%% fewer than matched periodic and %%MIGCOOL%%% fewer than matched cooldown, significant in all six comparisons.</li>
+        <li>Sustained gap %%GAP2%% lower than matched periodic and %%GAPC%% lower than matched cooldown (Baseline).</li>
+        <li>Load imbalance: %%IMB%% better than matched periodic, significant on %%IMBSIG%% of 3; event-driven (Baseline) balances best on spiky (%%IMBEVT%% lower).</li>
+        <li>Matched periodic and cooldown (Baseline) are within %%RECMAX%% reconciliations of persistence (tick 0 is used for placement, so periodic uses the simulator's own counting rule).</li>
       </ul></div>
   </section>
 
   <section class="row rE">
-    <div class="card"><h2><span class="n">10</span>Takeaways</h2>
+    <div class="card"><h2><span class="n">12</span>Takeaways</h2>
       <ul><li>Persistence (Our Work) filters short spikes without a timer: <i>better tracking and faster reaction than periodic (Baseline) at equal cost</i>.</li>
       <li>A trade-off, not a free win: event-driven (Baseline) reacts fastest but needs %%REC%%% more reconciliations.</li>
-      <li>Age of Information is fixed by sampling (%%AOI%% ticks for every policy) <i>[4]</i>, so it cannot rank these policies.</li></ul></div>
-    <div class="card"><h2><span class="n">11</span>Limitations</h2>
+      <li>Age of Information is fixed by sampling (%%AOI%% ticks for every policy) <i>[15]</i>, so it cannot rank these policies.</li></ul></div>
+    <div class="card"><h2><span class="n">13</span>Limitations</h2>
       <ul>
         <li>Synthetic workloads only; no real Kubernetes cluster (cost = reconciliations).</li>
         <li>Spikes (+10) exceed real jumps (±8), so amplitude alone cannot separate them; the advantage may shrink when spikes are smaller than real shifts.</li>
         <li>Phase 2: 3 of 6 servers, greedy migration, %%P2SEEDS%% seeds.</li>
-        <li>No comparison with tuned HPA <i>[2]</i> or CUSUM <i>[5]</i> / EWMA <i>[6]</i> detectors.</li>
+        <li>No comparison with tuned HPA <i>[12]</i> or CUSUM <i>[18]</i> / EWMA <i>[30]</i> detectors.</li>
       </ul></div>
-    <div class="card"><h2><span class="n">12</span>Reproducibility</h2>
+    <div class="card"><h2><span class="n">14</span>Reproducibility</h2>
       <p>Seeded traces, same trace for every policy. Every number and figure here is generated from <i>results/*.csv</i>.</p>
       <div class="code">bash run_all.sh<br>python poster/build_poster.py</div>
-      <p style="margin-bottom:8px">EdgeSimPy pinned in <i>requirements.txt</i> <i>[3]</i>. MIT license.</p>
+      <p style="margin-bottom:8px">EdgeSimPy v1.1.0 pinned in <i>requirements.txt</i> <i>[21]</i>. MIT license.</p>
       <div class="url">%%URL%%</div></div>
   </section>
 
-  <section class="row rF"><div class="card span3"><h2><span class="n">13</span>References</h2>
+  <section class="row rF"><div class="card span3"><h2><span class="n">15</span>References</h2>
     <div class="refs two">
-      <p><span class="rn">[1]</span> M. Grieves and J. Vickers, “Digital Twin: Mitigating unpredictable, undesirable emergent behavior in complex systems,” in <i>Transdisciplinary Perspectives on Complex Systems</i>. Cham: Springer, 2017, pp. 85–113.</p>
-      <p><span class="rn">[2]</span> Kubernetes Authors, “Horizontal Pod Autoscaling: stabilization window,” <i>Kubernetes documentation</i>. kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/</p>
-      <p><span class="rn">[3]</span> EdgeSimPy, <i>EdgeSimPy simulator</i>, v1.1.0, commit d4611f4. github.com/EdgeSimPy/EdgeSimPy</p>
-      <p><span class="rn">[4]</span> S. Kaul, R. Yates, and M. Gruteser, “Real-time status: How often should one update?” in <i>Proc. IEEE INFOCOM</i>, 2012, pp. 2731–2735.</p>
-      <p><span class="rn">[5]</span> E. S. Page, “Continuous inspection schemes,” <i>Biometrika</i>, vol. 41, no. 1–2, pp. 100–115, 1954.</p>
-      <p><span class="rn">[6]</span> S. W. Roberts, “Control chart tests based on geometric moving averages,” <i>Technometrics</i>, vol. 1, no. 3, pp. 239–250, 1959.</p>
+      <p><span class="rn">[5]</span> M. Grieves and J. Vickers, “Digital twin: Mitigating unpredictable, undesirable emergent behavior in complex systems,” in <i>Transdisciplinary Perspectives on Complex Systems</i>. Springer, 2017, pp. 85–113, doi: 10.1007/978-3-319-38756-7_4.</p>
+      <p><span class="rn">[12]</span> Kubernetes Authors, “Horizontal Pod Autoscaling,” <i>Kubernetes Documentation</i>, accessed Nov. 29, 2026. kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/</p>
+      <p><span class="rn">[13]</span> C. Qu, R. N. Calheiros, and R. Buyya, “Auto-scaling web applications in clouds: A taxonomy and survey,” <i>ACM Comput. Surv.</i>, vol. 51, no. 4, Art. no. 73, 2018, doi: 10.1145/3148149.</p>
+      <p><span class="rn">[15]</span> S. Kaul, R. Yates, and M. Gruteser, “Real-time status: How often should one update?” in <i>Proc. IEEE INFOCOM</i>, 2012, pp. 2731–2735, doi: 10.1109/INFCOM.2012.6195689.</p>
+      <p><span class="rn">[17]</span> W. P. M. H. Heemels, K. H. Johansson, and P. Tabuada, “An introduction to event-triggered and self-triggered control,” in <i>Proc. IEEE Conf. Decision Control</i>, 2012, pp. 3270–3285, doi: 10.1109/CDC.2012.6425820.</p>
+      <p><span class="rn">[18]</span> E. S. Page, “Continuous inspection schemes,” <i>Biometrika</i>, vol. 41, no. 1/2, pp. 100–115, 1954, doi: 10.2307/2333009.</p>
+      <p><span class="rn">[21]</span> P. S. S. Souza, T. Ferreto, and R. N. Calheiros, “EdgeSimPy: Python-based modeling and simulation of edge computing resource management policies,” <i>Future Gener. Comput. Syst.</i>, vol. 148, pp. 446–459, 2023, doi: 10.1016/j.future.2023.06.013.</p>
+      <p><span class="rn">[29]</span> K. J. Åström and B. M. Bernhardsson, “Comparison of Riemann and Lebesgue sampling for first order stochastic systems,” in <i>Proc. IEEE Conf. Decision Control</i>, vol. 2, 2002, pp. 2011–2016, doi: 10.1109/CDC.2002.1184824.</p>
+      <p><span class="rn">[30]</span> S. W. Roberts, “Control chart tests based on geometric moving averages,” <i>Technometrics</i>, vol. 1, no. 3, pp. 239–250, 1959, doi: 10.1080/00401706.1959.10489860.</p>
     </div></div></section>
 </main>
 
