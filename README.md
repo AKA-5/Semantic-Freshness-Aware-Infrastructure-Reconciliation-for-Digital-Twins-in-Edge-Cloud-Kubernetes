@@ -16,7 +16,7 @@ naive event-driven and cooldown-damped event-driven policies on three synthetic 
 | Comparison | Result |
 |---|---|
 | Persistence vs periodic at equal reconciliation count | sustained gap 14-43% lower, reaction to real jumps 31-50% sooner, 12-35% fewer migrations (EdgeSimPy) |
-| Persistence vs event-driven with a cost-matched cooldown | sustained gap 22-41% lower, reaction 14-33% sooner, 19-26% fewer migrations (EdgeSimPy) |
+| Persistence vs event-driven with a cost-matched cooldown | sustained gap 22-41% lower, reaction 13-33% sooner, 19-26% fewer migrations (EdgeSimPy) |
 | Persistence vs naive event-driven | 62-77% fewer reconciliations (Phase 1), 51-74% fewer migrations (EdgeSimPy), at the cost of ~20-23 ticks slower reaction; persistence is cheaper overall once a migration costs more than ~47-66 gap-unit ticks |
 | Spike-amplitude sweep | when spikes are much smaller than real jumps, a raised amplitude threshold beats persistence; persistence is stable at every amplitude |
 | Moving-average smoothing | does not help; the window sweep shows lag only |
