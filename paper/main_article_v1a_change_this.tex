@@ -202,33 +202,33 @@ Table~\ref{tab:main} gives the main results and Table~\ref{tab:stats} the paired
 \emph{Versus naive event-driven.} The persistence policy needs \textbf{62\%, 67\% and 77\% fewer reconciliations}. The price is a slower reaction (20--23 ticks later) and a higher gap on two workloads (+1.00 and +0.53); on the spiky workload the gap difference is not significant. False reconciliations fall from 29.2, 60.7 and 243.5 (event-driven) to \textbf{0.7, 0.6 and 31.0} (persistence); the matched periodic policy produces 43.4, 34.2 and 54.8.
 
 \begin{table*}[t]
-\caption{Phase 1 results (1000 ticks, 50 seeds, mean $\pm$ std). $R$: reconciliations; FR: false reconciliations; gap: sustained gap; delay in ticks. Lower is better for all columns; the best value per workload is underlined. All values are from this study; (Baseline) marks a policy taken from prior work, as cited, and re-implemented here.}
+\caption{Phase 1 results (1000 ticks, 50 seeds, mean $\pm$ std). $R$: reconciliations; FR: false reconciliations; gap: sustained gap; delay in ticks. Lower is better for all columns; bold marks where persistence improves on both cost-matched baselines. All values are from this study; (Baseline) marks a policy taken from prior work, as cited, and re-implemented here.}
 \label{tab:main}
 \centering\small
 \begin{tabular}{llcccc}
 \toprule
 Workload & Policy & $R$ & FR & Gap & Delay\\
 \midrule
-\multirow{4}{*}{drift-heavy} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}59$ & \textbf{102.0}$\boldsymbol{\pm}$\textbf{0.0} & \textbf{43.4}$\boldsymbol{\pm}$\textbf{5.3} & \textbf{4.72}$\boldsymbol{\pm}$\textbf{0.31} & \textbf{57.6}$\boldsymbol{\pm}$\textbf{5.8} \\
- & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}50$ & \textbf{102.5}$\boldsymbol{\pm}$\textbf{3.1} & \textbf{5.5}$\boldsymbol{\pm}$\textbf{2.1} & \textbf{3.95}$\boldsymbol{\pm}$\textbf{0.28} & \textbf{44.5}$\boldsymbol{\pm}$\textbf{7.0} \\
- & Event-driven, raw \cite{heemels2012introduction} (Baseline) & \textbf{263.0}$\boldsymbol{\pm}$\textbf{15.3} & \textbf{29.2}$\boldsymbol{\pm}$\textbf{4.9} & \underline{\textbf{2.06}}$\boldsymbol{\pm}$\textbf{0.06} & \underline{\textbf{15.4}}$\boldsymbol{\pm}$\textbf{6.8} \\
- & Persistence (Our Work) & \underline{\textbf{101.0}}$\boldsymbol{\pm}$\textbf{8.2} & \underline{\textbf{0.7}}$\boldsymbol{\pm}$\textbf{0.8} & \textbf{3.06}$\boldsymbol{\pm}$\textbf{0.12} & \textbf{38.5}$\boldsymbol{\pm}$\textbf{7.7} \\
+\multirow{4}{*}{drift-heavy} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}59$ & 102.0$\pm$0.0 & 43.4$\pm$5.3 & 4.72$\pm$0.31 & 57.6$\pm$5.8 \\
+ & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}50$ & 102.5$\pm$3.1 & 5.5$\pm$2.1 & 3.95$\pm$0.28 & 44.5$\pm$7.0 \\
+ & Event-driven, raw \cite{heemels2012introduction} (Baseline) & 263.0$\pm$15.3 & 29.2$\pm$4.9 & 2.06$\pm$0.06 & 15.4$\pm$6.8 \\
+ & Persistence (Our Work) & 101.0$\pm$8.2 & \textbf{0.7}$\boldsymbol{\pm}$\textbf{0.8} & \textbf{3.06}$\boldsymbol{\pm}$\textbf{0.12} & \textbf{38.5}$\boldsymbol{\pm}$\textbf{7.7} \\
 \midrule
-\multirow{4}{*}{default} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}84$ & \underline{\textbf{72.0}}$\boldsymbol{\pm}$\textbf{0.0} & \textbf{34.2}$\boldsymbol{\pm}$\textbf{4.2} & \textbf{4.38}$\boldsymbol{\pm}$\textbf{0.31} & \textbf{63.9}$\boldsymbol{\pm}$\textbf{4.1} \\
- & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}70$ & \textbf{73.2}$\boldsymbol{\pm}$\textbf{2.9} & \textbf{12.5}$\boldsymbol{\pm}$\textbf{2.2} & \textbf{4.28}$\boldsymbol{\pm}$\textbf{0.32} & \textbf{47.8}$\boldsymbol{\pm}$\textbf{5.4} \\
- & Event-driven, raw \cite{heemels2012introduction} (Baseline) & \textbf{215.7}$\boldsymbol{\pm}$\textbf{11.8} & \textbf{60.7}$\boldsymbol{\pm}$\textbf{5.9} & \underline{\textbf{1.98}}$\boldsymbol{\pm}$\textbf{0.06} & \underline{\textbf{12.0}}$\boldsymbol{\pm}$\textbf{4.9} \\
- & Persistence (Our Work) & \textbf{72.1}$\boldsymbol{\pm}$\textbf{6.4} & \underline{\textbf{0.6}}$\boldsymbol{\pm}$\textbf{0.7} & \textbf{2.51}$\boldsymbol{\pm}$\textbf{0.10} & \textbf{31.9}$\boldsymbol{\pm}$\textbf{5.5} \\
+\multirow{4}{*}{default} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}84$ & 72.0$\pm$0.0 & 34.2$\pm$4.2 & 4.38$\pm$0.31 & 63.9$\pm$4.1 \\
+ & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}70$ & 73.2$\pm$2.9 & 12.5$\pm$2.2 & 4.28$\pm$0.32 & 47.8$\pm$5.4 \\
+ & Event-driven, raw \cite{heemels2012introduction} (Baseline) & 215.7$\pm$11.8 & 60.7$\pm$5.9 & 1.98$\pm$0.06 & 12.0$\pm$4.9 \\
+ & Persistence (Our Work) & 72.1$\pm$6.4 & \textbf{0.6}$\boldsymbol{\pm}$\textbf{0.7} & \textbf{2.51}$\boldsymbol{\pm}$\textbf{0.10} & \textbf{31.9}$\boldsymbol{\pm}$\textbf{5.5} \\
 \midrule
-\multirow{4}{*}{spiky} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}48$ & \textbf{126.0}$\boldsymbol{\pm}$\textbf{0.0} & \textbf{54.8}$\boldsymbol{\pm}$\textbf{4.9} & \textbf{5.16}$\boldsymbol{\pm}$\textbf{0.29} & \textbf{50.4}$\boldsymbol{\pm}$\textbf{5.1} \\
- & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}45$ & \underline{\textbf{124.5}}$\boldsymbol{\pm}$\textbf{1.5} & \textbf{40.2}$\boldsymbol{\pm}$\textbf{3.8} & \textbf{5.92}$\boldsymbol{\pm}$\textbf{0.25} & \textbf{40.6}$\boldsymbol{\pm}$\textbf{4.6} \\
- & Event-driven, raw \cite{heemels2012introduction} (Baseline) & \textbf{537.5}$\boldsymbol{\pm}$\textbf{15.1} & \textbf{243.5}$\boldsymbol{\pm}$\textbf{8.5} & \textbf{4.46}$\boldsymbol{\pm}$\textbf{0.12} & \underline{\textbf{12.1}}$\boldsymbol{\pm}$\textbf{4.9} \\
- & Persistence (Our Work) & \textbf{124.6}$\boldsymbol{\pm}$\textbf{8.3} & \underline{\textbf{31.0}}$\boldsymbol{\pm}$\textbf{4.9} & \underline{\textbf{4.43}}$\boldsymbol{\pm}$\textbf{0.25} & \textbf{34.6}$\boldsymbol{\pm}$\textbf{6.3} \\
+\multirow{4}{*}{spiky} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}48$ & 126.0$\pm$0.0 & 54.8$\pm$4.9 & 5.16$\pm$0.29 & 50.4$\pm$5.1 \\
+ & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}45$ & 124.5$\pm$1.5 & 40.2$\pm$3.8 & 5.92$\pm$0.25 & 40.6$\pm$4.6 \\
+ & Event-driven, raw \cite{heemels2012introduction} (Baseline) & 537.5$\pm$15.1 & 243.5$\pm$8.5 & 4.46$\pm$0.12 & 12.1$\pm$4.9 \\
+ & Persistence (Our Work) & 124.6$\pm$8.3 & \textbf{31.0}$\boldsymbol{\pm}$\textbf{4.9} & \textbf{4.43}$\boldsymbol{\pm}$\textbf{0.25} & \textbf{34.6}$\boldsymbol{\pm}$\textbf{6.3} \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \begin{table}[t]
-\caption{Paired differences, persistence (Our Work) minus the named policy (P: matched periodic \cite{astrom2002comparison} (Baseline), C: matched cooldown \cite{qu2018auto,k8shpa} (Baseline), E: event-driven raw \cite{heemels2012introduction} (Baseline); D: drift-heavy, F: default, S: spiky): mean and 95\% bootstrap CI over 50 seeds. Negative means persistence is lower; significant gains for persistence are underlined.}
+\caption{Paired differences, persistence (Our Work) minus the named policy (P: matched periodic \cite{astrom2002comparison} (Baseline), C: matched cooldown \cite{qu2018auto,k8shpa} (Baseline), E: event-driven raw \cite{heemels2012introduction} (Baseline); D: drift-heavy, F: default, S: spiky): mean and 95\% bootstrap CI over 50 seeds. Negative means persistence is lower; bold marks significant gains for persistence.}
 \label{tab:stats}
 \centering\scriptsize
 \setlength{\tabcolsep}{1.5pt}
@@ -236,17 +236,17 @@ Workload & Policy & $R$ & FR & Gap & Delay\\
 \toprule
 W. & vs & $R$ & Gap & Delay\\
 \midrule
-D & P & \textbf{$\boldsymbol{-}$1.0 [$\boldsymbol{-}$3.2, 1.2]} & \underline{\textbf{$\boldsymbol{-}$1.66 [$\boldsymbol{-}$1.73, $\boldsymbol{-}$1.59]}} & \underline{\textbf{$\boldsymbol{-}$19.2 [$\boldsymbol{-}$21.2, $\boldsymbol{-}$17.1]}} \\
- & C & \textbf{$\boldsymbol{-}$1.5 [$\boldsymbol{-}$3.7, 0.6]} & \underline{\textbf{$\boldsymbol{-}$0.88 [$\boldsymbol{-}$0.95, $\boldsymbol{-}$0.81]}} & \underline{\textbf{$\boldsymbol{-}$6.0 [$\boldsymbol{-}$8.1, $\boldsymbol{-}$4.0]}} \\
- & E & \underline{\textbf{$\boldsymbol{-}$162.0 [$\boldsymbol{-}$166.2, $\boldsymbol{-}$158.2]}} & \textbf{+1.00 [0.97, 1.03]} & \textbf{+23.0 [21.5, 24.6]} \\
+D & P & $-$1.0 [$-$3.2, 1.2] & \textbf{$\boldsymbol{-}$1.66 [$\boldsymbol{-}$1.73, $\boldsymbol{-}$1.59]} & \textbf{$\boldsymbol{-}$19.2 [$\boldsymbol{-}$21.2, $\boldsymbol{-}$17.1]} \\
+ & C & $-$1.5 [$-$3.7, 0.6] & \textbf{$\boldsymbol{-}$0.88 [$\boldsymbol{-}$0.95, $\boldsymbol{-}$0.81]} & \textbf{$\boldsymbol{-}$6.0 [$\boldsymbol{-}$8.1, $\boldsymbol{-}$4.0]} \\
+ & E & \textbf{$\boldsymbol{-}$162.0 [$\boldsymbol{-}$166.2, $\boldsymbol{-}$158.2]} & +1.00 [0.97, 1.03] & +23.0 [21.5, 24.6] \\
 \midrule
-F & P & \textbf{+0.1 [$\boldsymbol{-}$1.6, 1.9]} & \underline{\textbf{$\boldsymbol{-}$1.87 [$\boldsymbol{-}$1.94, $\boldsymbol{-}$1.79]}} & \underline{\textbf{$\boldsymbol{-}$31.9 [$\boldsymbol{-}$33.4, $\boldsymbol{-}$30.5]}} \\
- & C & \textbf{$\boldsymbol{-}$1.1 [$\boldsymbol{-}$2.9, 0.6]} & \underline{\textbf{$\boldsymbol{-}$1.78 [$\boldsymbol{-}$1.86, $\boldsymbol{-}$1.69]}} & \underline{\textbf{$\boldsymbol{-}$15.9 [$\boldsymbol{-}$17.4, $\boldsymbol{-}$14.4]}} \\
- & E & \underline{\textbf{$\boldsymbol{-}$143.6 [$\boldsymbol{-}$146.5, $\boldsymbol{-}$140.8]}} & \textbf{+0.53 [0.50, 0.56]} & \textbf{+19.9 [18.8, 21.1]} \\
+F & P & +0.1 [$-$1.6, 1.9] & \textbf{$\boldsymbol{-}$1.87 [$\boldsymbol{-}$1.94, $\boldsymbol{-}$1.79]} & \textbf{$\boldsymbol{-}$31.9 [$\boldsymbol{-}$33.4, $\boldsymbol{-}$30.5]} \\
+ & C & $-$1.1 [$-$2.9, 0.6] & \textbf{$\boldsymbol{-}$1.78 [$\boldsymbol{-}$1.86, $\boldsymbol{-}$1.69]} & \textbf{$\boldsymbol{-}$15.9 [$\boldsymbol{-}$17.4, $\boldsymbol{-}$14.4]} \\
+ & E & \textbf{$\boldsymbol{-}$143.6 [$\boldsymbol{-}$146.5, $\boldsymbol{-}$140.8]} & +0.53 [0.50, 0.56] & +19.9 [18.8, 21.1] \\
 \midrule
-S & P & \textbf{$\boldsymbol{-}$1.4 [$\boldsymbol{-}$3.7, 0.8]} & \underline{\textbf{$\boldsymbol{-}$0.73 [$\boldsymbol{-}$0.81, $\boldsymbol{-}$0.66]}} & \underline{\textbf{$\boldsymbol{-}$15.8 [$\boldsymbol{-}$17.1, $\boldsymbol{-}$14.7]}} \\
- & C & \textbf{+0.1 [$\boldsymbol{-}$2.1, 2.3]} & \underline{\textbf{$\boldsymbol{-}$1.49 [$\boldsymbol{-}$1.58, $\boldsymbol{-}$1.41]}} & \underline{\textbf{$\boldsymbol{-}$6.1 [$\boldsymbol{-}$7.5, $\boldsymbol{-}$4.6]}} \\
- & E & \underline{\textbf{$\boldsymbol{-}$412.9 [$\boldsymbol{-}$417.8, $\boldsymbol{-}$408.2]}} & \textbf{$\boldsymbol{-}$0.03 [$\boldsymbol{-}$0.09, 0.02]} & \textbf{+22.5 [21.3, 23.6]} \\
+S & P & $-$1.4 [$-$3.7, 0.8] & \textbf{$\boldsymbol{-}$0.73 [$\boldsymbol{-}$0.81, $\boldsymbol{-}$0.66]} & \textbf{$\boldsymbol{-}$15.8 [$\boldsymbol{-}$17.1, $\boldsymbol{-}$14.7]} \\
+ & C & +0.1 [$-$2.1, 2.3] & \textbf{$\boldsymbol{-}$1.49 [$\boldsymbol{-}$1.58, $\boldsymbol{-}$1.41]} & \textbf{$\boldsymbol{-}$6.1 [$\boldsymbol{-}$7.5, $\boldsymbol{-}$4.6]} \\
+ & E & \textbf{$\boldsymbol{-}$412.9 [$\boldsymbol{-}$417.8, $\boldsymbol{-}$408.2]} & $-$0.03 [$-$0.09, 0.02] & +22.5 [21.3, 23.6] \\
 \bottomrule
 \end{tabular}
 \end{table}
