@@ -17,11 +17,11 @@ fig, axs = plt.subplots(1, 2, figsize=(8, 3.2))
 for wl in WL:
     d = g[g.workload == wl]
     axs[0].plot(d.window, d.sustained_gap, marker="o", label=f"{wl} (Our Work)")
-    axs[1].plot(d.window, d.delay, marker="o", label=wl)
+    axs[1].plot(d.window, d.delay, marker="o", label=f"{wl} (Our Work)")
 axs[0].set_ylabel("Sustained gap"); axs[1].set_ylabel("Delay after a real jump (ticks)")
 fig.suptitle("Persistence policy (Our Work): w = 1 is proposed, w > 1 is the smoothing ablation", fontsize=9)
 for a in axs: a.set_xlabel("Moving-average window w (1 = no smoothing)"); a.grid(alpha=.3)
-axs[0].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig2_window.png", dpi=300); plt.close()
+axs[0].legend(fontsize=7); axs[1].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig2_window.png", dpi=300); plt.close()
 
 # ---- Figure 3: EdgeSimPy results ----
 e = pd.read_csv("results/edgesimpy_results.csv")

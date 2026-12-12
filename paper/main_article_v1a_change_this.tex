@@ -1,0 +1,358 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xurl}
+\usepackage{cite}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric,decorations.pathreplacing,calc}
+\hyphenation{Edge-Sim-Py Kuber-netes}
+
+\begin{document}
+
+\title{Persistence-Based Reconciliation for Digital Twins\\in Edge-Cloud Kubernetes}
+
+\author{Muhammad Kaleem Akhtar, Mohammed Saeed, and Basharat Hussain%
+\thanks{M.~K.~Akhtar (23I-0524) and M.~Saeed (23I-0777) are with the Department of Computer Science, FAST National University of Computer and Emerging Sciences (NUCES), Islamabad, Pakistan (e-mail: i230524@isb.nu.edu.pk; i230777@isb.nu.edu.pk).}%
+\thanks{B.~Hussain is with the Department of Computer Science, FAST-NUCES, Islamabad 44000, Pakistan (e-mail: basharat.hussain@isb.nu.edu.pk).}%
+}
+
+\maketitle
+
+\begin{abstract}
+Digital twins of edge-cloud systems are increasingly used to drive infrastructure actions, such as Kubernetes pod migrations, directly from live telemetry. This raises a practical question: when is a change in the twin significant enough to justify acting on the infrastructure? Reconciling on every deviation causes churn under noisy telemetry, reconciling on a timer reacts slowly, and a cooldown limits the number of actions but not which samples trigger them. This paper evaluates a persistence rule, the time-to-trigger familiar from cellular handover, which reconciles a service only when its telemetry stays more than a threshold away from the last reconciled state for several consecutive samples. We separate how fresh the twin is from when it acts, bound the transients the rule ignores and its reaction delay, and compare it with periodic, event-driven and cooldown policies on synthetic workloads with injected ground truth over 50 paired seeds, and inside the EdgeSimPy simulator. At an equal reconciliation count, persistence follows the sustained demand 14--43\% more closely than periodic reconciliation and 22--41\% more closely than a cooldown, and reacts sooner than both. In EdgeSimPy it makes 51--74\% fewer migrations than naive event-driven reconciliation and 12--35\% fewer than the cost-matched baselines, and it is the cheaper policy overall whenever a migration costs more than the tracking error of about 50 to 70 ticks. A spike-amplitude sweep marks the boundary: when spikes are much smaller than real shifts, a raised amplitude threshold is better, whereas persistence stays stable at every spike size. Smoothing the twin with a moving average does not help. All evidence comes from simulation. Code and data: \url{https://github.com/AKA-5/Semantic-Freshness-Aware-Infrastructure-Reconciliation-for-Digital-Twins-in-Edge-Cloud-Kubernetes}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Age of information, digital twins, edge computing, event-triggered control, Kubernetes, reconciliation.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{E}{dge} computing places compute and storage close to users and devices so that applications can meet tight latency and bandwidth limits that a distant cloud cannot satisfy \cite{shi2016edge,satyanarayanan2017emergence}. Managing such a fleet by hand is not practical, so operators rely on container orchestrators such as Kubernetes. These orchestrators are built around control loops that repeatedly observe the current state of the cluster, compare it with a desired state and act to remove the difference \cite{burns2016borg}, an idea that goes back to the monitor-analyze-plan-execute loop of autonomic computing \cite{kephart2003vision}.
+
+A Digital Twin (DT) is a virtual copy of a physical system that is kept in sync with it through telemetry \cite{grieves2017digital,tao2019digital}. Twins began in manufacturing but are now proposed for networks, the Internet of Things and computing infrastructure in general \cite{fuller2020digital}. For edge-cloud systems the twin is attractive because it gives the orchestrator a single, queryable view of load, placement and resource use across many sites. KubeTwin, for example, builds a twin of a Kubernetes deployment to predict the effect of configuration changes \cite{borsatti2024kubetwin}, and twin-based provisioning schemes use the twin to place services on edge servers \cite{li2025dro}. Once a twin is allowed to drive orchestration, however, every change in its state is a candidate infrastructure action. A typical action is moving a pod or service to another node, and such migrations are not free: they transfer container state over the network, consume compute and energy on both ends and briefly interrupt the service \cite{wang2018survey,machen2018live}.
+
+This creates a simple but important design question: \emph{when should a twin trigger reconciliation?} Two common answers fail in opposite ways. A naive event-driven design reacts to every sample that differs from the stored state, so short bursts of noise, such as a request spike that disappears a few seconds later, cause a migration and then a second migration back. The usual remedy in practice is a cooldown that forbids a second action within a fixed time, which limits the number of actions but not their timing: the first action is still taken on the spike. A periodic design reconciles on a fixed timer. It is cheap and predictable, but between two ticks it ignores real changes in demand, so the infrastructure runs on stale decisions. Existing systems soften this trade-off with fixed knobs. The Kubernetes Horizontal Pod Autoscaler, for instance, has a tolerance band and a stabilization window \cite{k8shpa}, and the autoscaling literature offers many rules for elastic applications \cite{qu2018auto,rzadca2020autopilot}. These knobs are designed for replica scaling, not for twin-driven migration, and they are rarely evaluated against a known ground truth. Research on information freshness, in turn, measures how old the latest update is through the Age of Information (AoI) \cite{kaul2012status,yates2019age}. AoI tells a system how often to \emph{sample}, but it says nothing about whether a fresh sample is worth \emph{acting} on.
+
+The question is therefore not only whether a deviation is large, but whether it is large \emph{and lasting}. Control theory and statistical quality control have long separated these two properties: event-triggered controllers act only when an error crosses a bound \cite{heemels2012introduction}, and change-point detectors such as CUSUM wait for evidence that a shift is sustained before raising an alarm \cite{page1954continuous}. The same idea appears in cellular networks as the time-to-trigger of handover decisions \cite{lopezperez2012mobility} and in cloud monitoring as the pending period of an alert rule \cite{prometheus}. In this paper we bring this idea to twin-driven orchestration in its simplest form, a persistence (debounce) rule: a service is reconciled only when its telemetry stays more than a threshold $\theta$ away from the last reconciled state for $c$ consecutive samples. Short transients reset the counter and are ignored, while sustained shifts are acted on after a bounded delay. We do not claim the rule as a new algorithm; our aim is to measure, under controlled conditions, what it buys and what it costs.
+
+The research question that guides this study is the following: under dynamic edge-cloud workloads, can a persistence-based reconciliation policy reduce unnecessary infrastructure updates while following the sustained demand at least as well as periodic or cooldown-damped policies of equal cost, and in which regime does this hold? To answer it, we first define a simple persistence-based decision rule for DT-driven reconciliation and state its guarantees. We then compare it with periodic, naive event-driven and cooldown-damped event-driven policies on synthetic workloads whose real shifts and transient spikes are known, using paired statistics so that every policy sees exactly the same trace, and we vary the spike amplitude to find where the advantage ends. Next, we test which component of the design is responsible for the gain, persistence or smoothing, and how sensitive the result is to the threshold and the persistence length. Finally, we repeat the comparison inside the EdgeSimPy simulator \cite{souza2023edgesimpy} on its official sample topology, where reconciliations turn into real service migrations, and we compute the migration price above which persistence is the cheaper policy overall.
+
+This paper makes five contributions. First, \emph{a separation of sampling from deciding}: we split twin maintenance into a sampling loop, which sets how fresh the twin is, and a decision loop, which sets when to act. This framing makes explicit that AoI is fixed by the sampling period and therefore cannot rank reconciliation policies. Second, \emph{a ground-truth evaluation protocol}: we inject known jumps and spikes into the workload and measure tracking error, reaction delay and false reconciliations, with periodic and cooldown baselines matched to the same reconciliation budget. Third, \emph{evidence against the baselines practitioners use}: at equal cost, persistence follows sustained demand \textbf{14--43\%} more closely than periodic reconciliation and \textbf{22--41\%} more closely than a cooldown, and in EdgeSimPy it makes \textbf{51--74\%} fewer migrations than naive event-driven reconciliation and \textbf{12--35\%} fewer than the cost-matched baselines. Fourth, \emph{the regime and the price at which it pays off}: a spike-amplitude sweep shows where persistence stops being the better rule, and a cost-weighted analysis gives the migration price above which it is cheaper than reacting to every change. Fifth, \emph{a negative result on smoothing and an open pipeline}: a moving-average twin, a common design choice, only adds lag; every number, table and figure is reproduced by a public, seeded pipeline.
+
+The rest of the paper is organized as follows. Section~\ref{sec:related} reviews related work and states the research gap. Section~\ref{sec:method} presents the proposed solution and its guarantees. Section~\ref{sec:setup} describes the experimental setup, and Section~\ref{sec:results} reports the results. Section~\ref{sec:discussion} discusses the findings, Sections~\ref{sec:limits} and \ref{sec:future} cover limitations and future work, and Section~\ref{sec:conclusion} concludes the paper.
+
+\begin{figure*}[!t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,>={Latex[length=1.8mm]},
+  box/.style={draw,rounded corners=2pt,align=center,minimum height=1.0cm,inner sep=3pt},
+  lbl/.style={font=\scriptsize,align=center}]
+% ---------------- (a) architecture ----------------
+\node[font=\small\itshape] at (-1.75,0.95) {(a)};
+\node[box,text width=2.5cm,fill=gray!12] (edge) at (0,0) {\textit{Edge tier}\\ services $s{=}1,\dots,S$\\ on edge servers};
+\node[box,text width=2.5cm,fill=green!10] (twin) at (4.3,0) {\textit{Digital Twin}\\ latest sample $x_s(k)$\\ stored state $r_s$};
+\node[box,text width=3.6cm,fill=blue!10,very thick] (gate) at (8.9,0) {\textit{Persistence gate}\\ if $|x_s(k){-}r_s|{>}\theta$: $n_s{\gets}n_s{+}1$\\ else: $n_s{\gets}0$};
+\node[draw,diamond,aspect=1.8,inner sep=1pt,fill=blue!10,very thick] (dec) at (12.45,0) {$n_s\ge c$\,?};
+\node[box,text width=3.3cm,fill=orange!15] (k8s) at (16.1,0) {\textit{Kubernetes control plane}\\ reconcile: $r_s{\gets}x_s(k)$, $n_s{\gets}0$\\ migrate pod if it helps};
+\node[box,dashed,text width=2.3cm,minimum height=0.6cm] (hold) at (12.45,-1.05) {hold: no action\\ (transient ignored)};
+\draw[->,thick] (edge) -- node[lbl,above]{telemetry} node[lbl,below]{every $\Delta$} (twin);
+\draw[->,thick] (twin) -- node[lbl,above]{$x_s(k)$} (gate);
+\draw[->,thick] (gate) -- (dec);
+\draw[->,thick] (dec) -- node[lbl,above]{yes} (k8s);
+\draw[->,thick] (dec) -- node[lbl,right]{no} (hold);
+\draw[->,thick,dashed] (hold.west) -| node[lbl,pos=0.3,below]{wait for next sample} (gate.south);
+\draw[->,thick] (k8s.south) -- ++(0,-1.15) -| node[lbl,pos=0.25,below]{pod migration / placement update: the costly action that the policy rations} (edge.south);
+\draw[decorate,decoration={brace,amplitude=4pt}] ($(edge.north west)+(0,0.12)$) -- ($(twin.north east)+(0,0.12)$) node[midway,above=4pt,lbl]{\textit{Sampling loop:} keeps the twin fresh (AoI fixed by $\Delta$)};
+\draw[decorate,decoration={brace,amplitude=4pt}] ($(gate.north west)+(0,0.12)$) -- ($(k8s.north east)+(0,0.12)$) node[midway,above=4pt,lbl]{\textit{Decision loop:} decides \emph{when} a sample is worth acting on (periodic, event-driven or \textit{persistence})};
+% ---------------- (b) worked example ----------------
+\begin{scope}[xshift=1.0cm,yshift=-3.55cm,x=0.285cm,y=0.055cm]
+\node[font=\small\itshape] at (-9.4,19) {(b)};
+\fill[blue!8] (0,2) rectangle (40,10);
+\fill[blue!8] (40,10) rectangle (55,18);
+\draw[densely dashed,blue!60!black] (0,6) -- (40,6) -- (40,14) -- (55,14);
+\node[anchor=west,blue!60!black] at (55.4,18) {$r_s{+}\theta$};
+\node[anchor=west,blue!60!black] at (55.4,14) {$r_s$};
+\node[anchor=west,blue!60!black] at (55.4,10) {$r_s{-}\theta$};
+\node[anchor=east,align=right] at (-1,9) {demand of one\\ service (line),\\ samples (dots)};
+\draw[very thick,black!70] (0,6) -- (10,6) -- (10,16) -- (13,16) -- (13,6) -- (30,6) -- (30,14) -- (55,14);
+\foreach \t/\v in {0/6,5/6,15/6,20/6,25/6,45/14,50/14,55/14} \fill[black] (\t,\v) circle (1.5pt);
+\foreach \t/\v in {10/16,30/14,35/14,40/14} \fill[red] (\t,\v) circle (1.8pt);
+\node[anchor=south] at (11.5,16.5) {transient spike (3 ticks)};
+\node[anchor=south east] at (29.6,14.2) {sustained jump};
+\draw[->] (0,0) -- (57,0) node[right]{tick};
+\foreach \t in {0,10,...,50} \draw (\t,0) -- (\t,-1) node[below=-1pt]{\t};
+\node[anchor=east] at (-1,-7) {counter $n_s$};
+\foreach \t/\n in {0/0,5/0,15/0,20/0,25/0,45/0,50/0,55/0} \node at (\t,-7) {\n};
+\foreach \t/\n in {10/1,30/1,35/2,40/3} \node[red] at (\t,-7) {\textit{\n}};
+\foreach \y/\name in {-12/{Event-driven, $c{=}1$ (Baseline)},-17/{Periodic, $T{=}50$ (Baseline)},-22/{\textit{Persistence}, $c{=}3$ (Our Work)}} {
+  \node[anchor=east] at (-1,\y) {\name};
+  \draw[gray!50] (0,\y) -- (55,\y);}
+\node[red,font=\small,fill=white,inner sep=0pt] at (10,-12) {$\times$};
+\node[red,font=\small] at (15,-12) {$\times$};
+\node[anchor=west,red,fill=white,inner sep=1pt] at (16,-12) {two needless reconciliations};
+\node[green!50!black,font=\small] at (30,-12) {$\checkmark$};
+\node[anchor=west,fill=white,inner sep=1pt] at (31,-12) {immediate, but churns on noise};
+\node[gray,font=\small] at (0,-17) {$\circ$};
+\node[green!50!black,font=\small] at (50,-17) {$\checkmark$};
+\node[anchor=east,fill=white,inner sep=1pt] at (49,-17) {late: 20 ticks after the jump};
+\node[gray,font=\small] at (10,-22) {$\circ$};
+\node[anchor=west,gray!40!black,fill=white,inner sep=1pt] at (11,-22) {spike ignored ($n_s$ resets)};
+\node[green!50!black,font=\small] at (40,-22) {$\checkmark$};
+\node[anchor=west,fill=white,inner sep=1pt] at (41,-22) {acts once, after $c$ samples};
+\draw[|<->|] (30,-26) -- (40,-26) node[midway,below=-1pt]{delay $(c{-}1)\Delta=10$};
+\end{scope}
+\end{tikzpicture}}
+\caption{Proposed persistence-based reconciliation. (a) Architecture: edge services stream telemetry to the Digital Twin every $\Delta$ ticks (sampling loop); for each service, the persistence gate counts consecutive samples that deviate from the last reconciled state $r_s$ by more than $\theta$, and only when the count reaches $c$ does the Kubernetes control plane reconcile the service and, if useful, migrate it (decision loop). (b) Worked example for one service with $\Delta{=}5$, $\theta{=}4$ and $c{=}3$ (shaded band: $r_s\pm\theta$; red dots: deviating samples). Event-driven reconciliation acts twice for one spike; periodic reconciliation reacts 20 ticks late; persistence ignores the spike and acts once, 10 ticks after the jump.}
+\label{fig:solution}
+\end{figure*}
+
+\section{Literature Review and Research Gap}\label{sec:related}
+
+\subsection{Edge Computing and Cloud-Native Orchestration}
+Early visions of edge computing argued that pushing computation toward the data source reduces response time, saves backhaul bandwidth and improves privacy \cite{shi2016edge,satyanarayanan2017emergence}. On the software side, the lineage of Google's Borg and Omega led to Kubernetes, whose central design principle is the level-triggered reconciliation loop: controllers do not react to individual events but repeatedly drive the observed state toward the declared one \cite{burns2016borg}. This principle is a concrete instance of the autonomic control loop proposed for self-managing systems \cite{kephart2003vision}. These works establish \emph{how} reconciliation is performed, but they leave open the question of \emph{when} a reconciliation that causes a costly action should be triggered, especially when the trigger comes from an external model such as a twin.
+
+\subsection{Digital Twins for Networked and Edge Systems}
+The digital twin concept was introduced to predict and prevent undesirable behavior of complex systems by keeping a faithful virtual model \cite{grieves2017digital}, and it matured rapidly in industry \cite{tao2019digital}. Later surveys reviewed its enabling technologies and open challenges, including the cost of keeping a twin synchronized \cite{fuller2020digital}. For cloud-native systems, KubeTwin models a Kubernetes deployment at scale so that operators can test placement and scaling decisions on the twin before applying them \cite{borsatti2024kubetwin}. Twin-aware provisioning has also been formulated as an optimization problem, for example with distributionally robust placement of twin services on edge servers \cite{li2025dro}. A growing line of work studies twin synchronization itself: Guo \emph{et al.} trade the AoI of twins against energy in digital twin edge networks \cite{guo2024age}, and Li \emph{et al.} schedule twin updates under a synchronization budget at the edge \cite{li2025budget}. These efforts decide what the best placement is, or when the twin should be updated \emph{from} the physical system. They do not study the reverse direction, when an update of the twin should be turned \emph{into} an infrastructure action.
+
+\subsection{Autoscaling and Service Migration}
+Autoscaling has a large literature. Surveys classify rules into threshold-based, queueing, control-theoretic and learning-based approaches and point out that most rules use cooldown periods to avoid oscillation \cite{qu2018auto}. In production, Autopilot at Google adjusts container limits and replica counts with moving windows over past usage to avoid reacting to short peaks \cite{rzadca2020autopilot}, and the Kubernetes Horizontal Pod Autoscaler exposes a tolerance and a stabilization window for the same reason \cite{k8shpa}. Service migration at the edge is studied mainly from the point of view of how to move state cheaply and where to move it: surveys describe migration triggers, costs and strategies for mobile users \cite{wang2018survey}, and live migration of containers between edge clouds has been shown to cause measurable downtime and network load \cite{machen2018live}. Closer to our question, Wang \emph{et al.} model edge service migration as a Markov decision process and show that good migration policies have a threshold structure \cite{wang2019dynamic}, and Beloglazov and Buyya decide when a cloud host is overloaded enough to justify migrating virtual machines, explicitly maximizing the mean time between migrations \cite{beloglazov2013managing}. These studies confirm that unnecessary migrations are costly, but they rely on a model of the workload or tune damping parameters by trial and error rather than against labeled ground truth, and none of them takes its trigger from a digital twin.
+
+\subsection{Information Freshness and Semantic Significance}
+The Age of Information measures the time elapsed since the newest received update was generated \cite{kaul2012status}. It has been analyzed for multiple sources \cite{yates2019age} and summarized in a broad survey \cite{yates2021age}. Because plain AoI ignores what an update contains, the Age of Incorrect Information counts only the time during which the receiver's knowledge is actually wrong \cite{maatouk2020age}, and recent work on semantic communication argues that the significance of data, not only its timeliness, should decide what is sent and acted on \cite{uysal2022semantic}. Our work is close in spirit to this semantic view, but it moves the significance test from the communication layer to the orchestration layer. In our setting the twin is sampled on a fixed period, so its AoI is the same for every policy; what differs is whether the change carried by a fresh sample is meaningful enough to justify a migration.
+
+\subsection{Event-Triggered Control, Change Detection and Time-to-Trigger}
+Event-triggered control replaces periodic actuation with actuation on demand, firing only when the state error exceeds a bound \cite{heemels2012introduction}. A classic result shows that, for some first-order systems, such Lebesgue sampling achieves the same performance as periodic (Riemann) sampling with fewer events \cite{astrom2002comparison}. Statistical process control solves a related problem: CUSUM \cite{page1954continuous} and EWMA charts \cite{roberts1959control} detect sustained shifts in a noisy signal while limiting false alarms, and the theory of abrupt change detection provides a common framework for these tests \cite{basseville1993detection}. A persistence rule is one of the simplest members of this family: it is a counter-based test that requires the deviation to persist for a fixed number of samples. The same counter appears in practice under other names. In cellular networks a handover is triggered only when a neighbor cell stays better than the serving cell by a hysteresis margin for a time-to-trigger; a longer time-to-trigger suppresses ping-pong handovers at the price of late handovers, which is the same trade-off that we measure \cite{lopezperez2012mobility}. In cloud monitoring, Prometheus keeps an alert pending until its condition has held for a configured duration, precisely to prevent flapping alerts \cite{prometheus}. These tools are mature, but they have been applied to radio mobility, control and monitoring, not evaluated as triggers for twin-driven infrastructure actions.
+
+\subsection{Simulation Tools for Edge Resource Management}
+Simulation is the usual way to study edge resource policies before deployment. EdgeAISim supports the simulation of AI workloads at the edge \cite{nandhakumar2024edgeaisim}, and EdgeSimPy offers a Python discrete-event simulator with servers, switches, links, users and services and lets researchers plug in their own placement and migration policies \cite{souza2023edgesimpy}. We use EdgeSimPy because its official datasets provide a realistic topology and its migration model lets reconciliations become actual service moves.
+
+\subsection{Research Gap}
+The persistence rule itself is not new: it is the time-to-trigger of cellular handover and the pending period of an alert rule. What is missing is evidence for the direction that matters here. Twin frameworks decide what the infrastructure should look like, synchronization research decides when the twin should be updated from the physical system, and orchestrators decide how to reach a desired state, yet we found no study that measures, with ground-truth labels, how such a rule on twin telemetry trades reconciliation count against tracking error and reaction delay when the twin drives orchestration actions. We also found no comparison against the cooldown that practitioners use by default, no study of the regime in which persistence stops paying off, and no separation of the gain of persistence from the gain of smoothing the twin. This paper fills that narrow gap with a controlled, reproducible simulation study. We do not claim superiority over tuned autoscalers or CUSUM-style detectors; comparing against them is part of our future work.
+
+\section{Methodology}\label{sec:method}
+\subsection{Overview of the Proposed Solution}
+Fig.~\ref{fig:solution}(a) shows the architecture of the proposed solution. There are $S$ services running on edge servers, and each reports its demand as telemetry. The Digital Twin receives a new sample $x_s(k)$ for every service $s$ every $\Delta$ ticks, so its freshness is set entirely by the sampling period; we call this the \emph{sampling loop}. For each service the twin also keeps the stored state $r_s$, which is the value the infrastructure last acted on; a \emph{reconciliation} refreshes $r_s$ and may trigger an action such as a migration. Between the twin and the orchestrator sits the \emph{decision loop}, which decides whether the newest sample should cause a reconciliation. In our solution this decision is made by a persistence gate that keeps one counter per service. A sample that deviates from $r_s$ by more than $\theta$ increments the counter, and any sample inside the band resets it. When the counter reaches $c$, the control plane reconciles the service: it refreshes $r_s$ and, if that lowers the load on the source server, migrates the service. Otherwise the system holds and waits for the next sample.
+
+Fig.~\ref{fig:solution}(b) illustrates why this matters. A three-tick spike is seen by one sample only, so the counter rises to one and then resets, and the persistence policy does nothing. The naive event-driven policy reconciles the service when the spike arrives and again when it disappears, and each reconciliation may move the service. A cooldown would block only the second of these two actions. When a real jump occurs, the counter reaches $c{=}3$ after two further samples and the persistence policy acts once, ten ticks after the jump, whereas a periodic policy with $T{=}50$ waits twenty ticks for its next scheduled round. The periodic, event-driven, cooldown and persistence policies differ only in the decision loop; they share the same twin, the same samples and the same migration logic, which keeps the comparison fair.
+
+\subsection{System Model}
+There are $S$ services. Telemetry arrives every $\Delta$ ticks; the sample for service $s$ at index $k$ is $x_s(k)$. The infrastructure acts on a stored state $r_s$, the value at the last reconciliation of $s$. A \emph{reconciliation} refreshes $r_s$ and may trigger an action such as a migration. Sampling sets how fresh the twin is; the policy only decides \emph{when} to act on the samples.
+
+\subsection{Persistence Rule}
+Let $\theta$ be the significance threshold and $c$ the required persistence. For each service, a counter is updated at every telemetry sample:
+\begin{equation}
+n_s(k)=\bigl(n_s(k-1)+1\bigr)\,\mathbf{1}\!\left[\,|x_s(k)-r_s|>\theta\,\right],\quad n_s(0)=0 .
+\label{eq:counter}
+\end{equation}
+Service $s$ is reconciled at sample $k$ if and only if
+\begin{equation}
+n_s(k)\ge c,\qquad\text{and then}\quad r_s\leftarrow x_s(k),\; n_s\leftarrow 0 .
+\label{eq:trigger}
+\end{equation}
+The rule is evaluated per service and only at telemetry boundaries, so its cost is one comparison per service per sample. It is sign-blind: a deviation that alternates in sign still counts, which we accept because the workloads change level in steps.
+
+\subsection{Two Simple Guarantees}
+Because samples are $\Delta$ ticks apart, a deviation episode lasting $L$ ticks covers at most $\lceil L/\Delta\rceil$ consecutive samples. Hence a transient can trigger an action only if
+\begin{equation}
+L\ \ge\ (c-1)\Delta+1 .
+\label{eq:transient}
+\end{equation}
+Conversely, if a deviation stays above $\theta$, the action occurs after a delay $d$ with
+\begin{equation}
+(c-1)\Delta\ \le\ d\ \le\ c\Delta-1 .
+\label{eq:delay}
+\end{equation}
+With $\Delta{=}5$ and $c{=}3$, transients of up to 10 ticks are ignored and persistent shifts are handled within 10--14 ticks. Eq.~\eqref{eq:delay} is an ideal bound; measured delays in Section~\ref{sec:results} are larger because they include clipped jumps, later reversals and the 100-tick cap.
+
+\subsection{Baselines and Variants}
+\emph{Periodic} reconciles every service every $T$ ticks. \emph{Event-driven (raw)} reconciles a service whenever a sample deviates by more than $\theta$ (this is Eq.~\eqref{eq:trigger} with $c{=}1$). \emph{Event-driven with cooldown} does the same but never reconciles a service again within $D$ ticks of its previous reconciliation; this is the damping most autoscalers use in practice, and it bounds the number of actions without changing which samples trigger them. \emph{Event-driven (MA)} applies the event-driven rule to a 3-sample moving average, and \emph{Persistence + MA} applies Eq.~\eqref{eq:counter} to the moving average. Unless stated, all policies use the same $\theta$.
+
+\section{Experimental Setup}\label{sec:setup}
+\subsection{Phase 1: Standalone Simulation}
+We simulate $H{=}1000$ ticks and $S{=}6$ services. Sustained demand $u_s(t)$ starts at 20, takes a Gaussian step of standard deviation $\sigma$ each tick, jumps by $\pm8$ with probability $p_j$, and is clipped to $[1,60]$. A transient spike adds $a{=}10$ units for $L_{sp}$ ticks, starting with probability $p_{sp}$ when none is active. The observed demand is $y_s(t)=u_s(t)+a\cdot\mathbf{1}[\text{spike}]$, and telemetry samples $y_s$ every $\Delta{=}5$ ticks. We use three workloads. The \emph{drift-heavy} workload has strong random drift and rare events ($\sigma{=}1.0$, $p_j{=}0.005$, $p_{sp}{=}0.01$, $L_{sp}{=}3$); the \emph{default} workload has moderate drift with more frequent jumps and short spikes ($\sigma{=}0.5$, $p_j{=}0.01$, $p_{sp}{=}0.03$, $L_{sp}{=}2$); and the \emph{spiky} workload has frequent, long spikes ($\sigma{=}0.5$, $p_j{=}0.01$, $p_{sp}{=}0.08$, $L_{sp}{=}7$). Each seed generates one trace that is replayed for every policy (common random numbers), and we use 50 seeds.
+
+\subsection{Policies and Parameters}
+The proposed policy uses $\theta{=}4$ and $c{=}3$ on raw telemetry, and all event-driven baselines use $\theta{=}4$. The moving-average variants use $w{=}3$ samples. Two baselines are \emph{cost-matched} to the proposed policy, so that every policy spends the same reconciliation budget: a periodic policy whose interval is chosen per workload so that its reconciliation count is as close as possible to that of persistence ($T{=}59$, 84 and 48 ticks for the three workloads), and an event-driven policy whose cooldown is chosen the same way ($D{=}50$, 70 and 45 ticks). Matching on cost removes the usual objection that a policy looks good only because it acts less often.
+
+\subsection{Metrics}
+All counts are per service, so one reconciliation is one possible pod migration. The number of \emph{reconciliations} $R$ is the total number of per-service updates and is our measure of cost. The \emph{sustained gap} $G=\frac{1}{HS}\sum_{t,s}|r_s(t)-u_s(t)|$ is the average distance between the state in use and the sustained demand; spikes are excluded because the policy is meant to ignore them. The \emph{delay} $D_j$ is measured for each injected jump as the number of ticks until the first reconciliation of that service whose new state moved at least 4 units in the jump direction from the pre-jump level, capped at 100. Finally, a \emph{false reconciliation} is an update made at a time when the sustained demand differs from the previous stored state by at most 4 units, that is, an update that the ground truth did not call for. Age of Information under periodic sampling is $(\Delta-1)/2=2$ ticks for every policy by construction; we treat it as a control and do not use it to compare policies.
+
+\subsection{Spike-Amplitude Sweep}
+In the three workloads a spike ($a{=}10$) is larger than a real jump (8), so only duration can separate the two. To find where the advantage of persistence ends, we vary the spike amplitude $a\in\{2,4,\dots,14\}$ on the default workload (30 seeds) and re-match the periodic interval and the cooldown at every amplitude. We add an event-driven policy with a raised threshold $\theta{=}6$, which represents an operator who knows that spikes are small and tunes the amplitude threshold to ignore them.
+
+\subsection{Phase 2: EdgeSimPy Integration}
+We run the policies inside EdgeSimPy v1.1.0 \cite{souza2023edgesimpy} on the official \texttt{sample\_dataset2.json} topology (6 edge servers, 16 switches, 33 links, 6 services). The same seeded traces drive the policies. Because the dataset has one service per server, no migration could improve balance, so we confine placement to three servers (two services each). All policies start from the same round-robin placement. A reconciliation refreshes the stored state of one service and moves it to the server with the lowest believed load if that lowers the load seen by the source server; pending moves count toward their target to avoid herding. Tick 0 is used for the initial placement, so the periodic interval is re-matched with the counting rule of the simulator ($T{=}56$, 72 and 46 ticks), and the cooldowns are taken from Phase 1. We report reconciliations, actual migrations, sustained gap and \emph{load imbalance} (maximum minus mean server load of the sustained demand). Phase 2 uses 10 seeds; every run is a fresh process.
+
+\subsection{Cost-Weighted Comparison}
+Cost and tracking error are different units, so we also combine them. For a migration price $\alpha$, the cost of a run is $J(\alpha)=G+\alpha M/H$, where $M$ is the number of migrations. A price $\alpha{=}50$ means that one migration is as bad as running 50 ticks with the stored state one demand unit away from the truth. Against a policy that tracks better but migrates more, persistence is cheaper for every $\alpha$ above the break-even price $\alpha^\ast=\Delta G/(\Delta M/H)$, where $\Delta G$ is the gap that persistence gives up and $\Delta M$ the migrations it saves.
+
+\subsection{Statistics and Reproducibility}
+We report means $\pm$ standard deviations over seeds and 95\% bootstrap confidence intervals (5000 resamples) of paired differences \cite{efron1993introduction}. Because every policy sees the same traces, the intervals are narrow and describe the simulator, not real systems. All code, seeds, data and result files are publicly available at \url{https://github.com/AKA-5/Semantic-Freshness-Aware-Infrastructure-Reconciliation-for-Digital-Twins-in-Edge-Cloud-Kubernetes}, and a single script reproduces every figure and table.
+
+\section{Results}\label{sec:results}
+\subsection{Phase 1: Main Comparison}
+Table~\ref{tab:main} gives the main results and Table~\ref{tab:stats} the paired differences with their confidence intervals.
+
+\emph{Versus periodic at equal cost.} Reconciliation counts differ by 1.5 or fewer per run, and the paired intervals include zero, so the two policies spend the same budget. At that cost, the persistence policy lowers the sustained gap by \textbf{35\%, 43\% and 14\%} (drift-heavy, default, spiky) and reacts \textbf{33\%, 50\% and 31\% sooner}. The gain is smallest on the spiky workload, where back-to-back spikes can form episodes longer than the bound in Eq.~\eqref{eq:transient}.
+
+\emph{Versus a cooldown at equal cost.} The cooldown is the stronger baseline because it reacts to real jumps immediately when it is allowed to. Even so, at the same budget persistence lowers the sustained gap by \textbf{22\%, 41\% and 25\%}, reacts \textbf{14\%, 33\% and 15\% sooner}, and makes fewer false reconciliations (0.7, 0.6 and 31.0 against 5.5, 12.5 and 40.2); all gap and delay intervals exclude zero. The cooldown spends part of its budget on spikes and is then blocked when a real jump arrives, whereas persistence spends almost its whole budget on real shifts.
+
+\emph{Versus naive event-driven.} The persistence policy needs \textbf{62\%, 67\% and 77\% fewer reconciliations}. The price is a slower reaction (20--23 ticks later) and a higher gap on two workloads (+1.00 and +0.53); on the spiky workload the gap difference is not significant. False reconciliations fall from 29.2, 60.7 and 243.5 (event-driven) to \textbf{0.7, 0.6 and 31.0} (persistence); the matched periodic policy produces 43.4, 34.2 and 54.8.
+
+\begin{table*}[t]
+\caption{Phase 1 results (1000 ticks, 50 seeds, mean $\pm$ std). $R$: reconciliations; FR: false reconciliations; gap: sustained gap; delay in ticks. Lower is better for all columns; the best value per workload is underlined. All values are from this study; (Baseline) marks a policy taken from prior work, as cited, and re-implemented here.}
+\label{tab:main}
+\centering\small
+\begin{tabular}{llcccc}
+\toprule
+Workload & Policy & $R$ & FR & Gap & Delay\\
+\midrule
+\multirow{4}{*}{drift-heavy} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}59$ & \textbf{102.0}$\boldsymbol{\pm}$\textbf{0.0} & \textbf{43.4}$\boldsymbol{\pm}$\textbf{5.3} & \textbf{4.72}$\boldsymbol{\pm}$\textbf{0.31} & \textbf{57.6}$\boldsymbol{\pm}$\textbf{5.8} \\
+ & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}50$ & \textbf{102.5}$\boldsymbol{\pm}$\textbf{3.1} & \textbf{5.5}$\boldsymbol{\pm}$\textbf{2.1} & \textbf{3.95}$\boldsymbol{\pm}$\textbf{0.28} & \textbf{44.5}$\boldsymbol{\pm}$\textbf{7.0} \\
+ & Event-driven, raw \cite{heemels2012introduction} (Baseline) & \textbf{263.0}$\boldsymbol{\pm}$\textbf{15.3} & \textbf{29.2}$\boldsymbol{\pm}$\textbf{4.9} & \underline{\textbf{2.06}}$\boldsymbol{\pm}$\textbf{0.06} & \underline{\textbf{15.4}}$\boldsymbol{\pm}$\textbf{6.8} \\
+ & Persistence (Our Work) & \underline{\textbf{101.0}}$\boldsymbol{\pm}$\textbf{8.2} & \underline{\textbf{0.7}}$\boldsymbol{\pm}$\textbf{0.8} & \textbf{3.06}$\boldsymbol{\pm}$\textbf{0.12} & \textbf{38.5}$\boldsymbol{\pm}$\textbf{7.7} \\
+\midrule
+\multirow{4}{*}{default} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}84$ & \underline{\textbf{72.0}}$\boldsymbol{\pm}$\textbf{0.0} & \textbf{34.2}$\boldsymbol{\pm}$\textbf{4.2} & \textbf{4.38}$\boldsymbol{\pm}$\textbf{0.31} & \textbf{63.9}$\boldsymbol{\pm}$\textbf{4.1} \\
+ & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}70$ & \textbf{73.2}$\boldsymbol{\pm}$\textbf{2.9} & \textbf{12.5}$\boldsymbol{\pm}$\textbf{2.2} & \textbf{4.28}$\boldsymbol{\pm}$\textbf{0.32} & \textbf{47.8}$\boldsymbol{\pm}$\textbf{5.4} \\
+ & Event-driven, raw \cite{heemels2012introduction} (Baseline) & \textbf{215.7}$\boldsymbol{\pm}$\textbf{11.8} & \textbf{60.7}$\boldsymbol{\pm}$\textbf{5.9} & \underline{\textbf{1.98}}$\boldsymbol{\pm}$\textbf{0.06} & \underline{\textbf{12.0}}$\boldsymbol{\pm}$\textbf{4.9} \\
+ & Persistence (Our Work) & \textbf{72.1}$\boldsymbol{\pm}$\textbf{6.4} & \underline{\textbf{0.6}}$\boldsymbol{\pm}$\textbf{0.7} & \textbf{2.51}$\boldsymbol{\pm}$\textbf{0.10} & \textbf{31.9}$\boldsymbol{\pm}$\textbf{5.5} \\
+\midrule
+\multirow{4}{*}{spiky} & Periodic, matched \cite{astrom2002comparison} (Baseline) $T{=}48$ & \textbf{126.0}$\boldsymbol{\pm}$\textbf{0.0} & \textbf{54.8}$\boldsymbol{\pm}$\textbf{4.9} & \textbf{5.16}$\boldsymbol{\pm}$\textbf{0.29} & \textbf{50.4}$\boldsymbol{\pm}$\textbf{5.1} \\
+ & Event + cooldown, matched \cite{qu2018auto,k8shpa} (Baseline) $D{=}45$ & \underline{\textbf{124.5}}$\boldsymbol{\pm}$\textbf{1.5} & \textbf{40.2}$\boldsymbol{\pm}$\textbf{3.8} & \textbf{5.92}$\boldsymbol{\pm}$\textbf{0.25} & \textbf{40.6}$\boldsymbol{\pm}$\textbf{4.6} \\
+ & Event-driven, raw \cite{heemels2012introduction} (Baseline) & \textbf{537.5}$\boldsymbol{\pm}$\textbf{15.1} & \textbf{243.5}$\boldsymbol{\pm}$\textbf{8.5} & \textbf{4.46}$\boldsymbol{\pm}$\textbf{0.12} & \underline{\textbf{12.1}}$\boldsymbol{\pm}$\textbf{4.9} \\
+ & Persistence (Our Work) & \textbf{124.6}$\boldsymbol{\pm}$\textbf{8.3} & \underline{\textbf{31.0}}$\boldsymbol{\pm}$\textbf{4.9} & \underline{\textbf{4.43}}$\boldsymbol{\pm}$\textbf{0.25} & \textbf{34.6}$\boldsymbol{\pm}$\textbf{6.3} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\caption{Paired differences, persistence (Our Work) minus the named policy (P: matched periodic \cite{astrom2002comparison} (Baseline), C: matched cooldown \cite{qu2018auto,k8shpa} (Baseline), E: event-driven raw \cite{heemels2012introduction} (Baseline); D: drift-heavy, F: default, S: spiky): mean and 95\% bootstrap CI over 50 seeds. Negative means persistence is lower; significant gains for persistence are underlined.}
+\label{tab:stats}
+\centering\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{llccc}
+\toprule
+W. & vs & $R$ & Gap & Delay\\
+\midrule
+D & P & \textbf{$\boldsymbol{-}$1.0 [$\boldsymbol{-}$3.2, 1.2]} & \underline{\textbf{$\boldsymbol{-}$1.66 [$\boldsymbol{-}$1.73, $\boldsymbol{-}$1.59]}} & \underline{\textbf{$\boldsymbol{-}$19.2 [$\boldsymbol{-}$21.2, $\boldsymbol{-}$17.1]}} \\
+ & C & \textbf{$\boldsymbol{-}$1.5 [$\boldsymbol{-}$3.7, 0.6]} & \underline{\textbf{$\boldsymbol{-}$0.88 [$\boldsymbol{-}$0.95, $\boldsymbol{-}$0.81]}} & \underline{\textbf{$\boldsymbol{-}$6.0 [$\boldsymbol{-}$8.1, $\boldsymbol{-}$4.0]}} \\
+ & E & \underline{\textbf{$\boldsymbol{-}$162.0 [$\boldsymbol{-}$166.2, $\boldsymbol{-}$158.2]}} & \textbf{+1.00 [0.97, 1.03]} & \textbf{+23.0 [21.5, 24.6]} \\
+\midrule
+F & P & \textbf{+0.1 [$\boldsymbol{-}$1.6, 1.9]} & \underline{\textbf{$\boldsymbol{-}$1.87 [$\boldsymbol{-}$1.94, $\boldsymbol{-}$1.79]}} & \underline{\textbf{$\boldsymbol{-}$31.9 [$\boldsymbol{-}$33.4, $\boldsymbol{-}$30.5]}} \\
+ & C & \textbf{$\boldsymbol{-}$1.1 [$\boldsymbol{-}$2.9, 0.6]} & \underline{\textbf{$\boldsymbol{-}$1.78 [$\boldsymbol{-}$1.86, $\boldsymbol{-}$1.69]}} & \underline{\textbf{$\boldsymbol{-}$15.9 [$\boldsymbol{-}$17.4, $\boldsymbol{-}$14.4]}} \\
+ & E & \underline{\textbf{$\boldsymbol{-}$143.6 [$\boldsymbol{-}$146.5, $\boldsymbol{-}$140.8]}} & \textbf{+0.53 [0.50, 0.56]} & \textbf{+19.9 [18.8, 21.1]} \\
+\midrule
+S & P & \textbf{$\boldsymbol{-}$1.4 [$\boldsymbol{-}$3.7, 0.8]} & \underline{\textbf{$\boldsymbol{-}$0.73 [$\boldsymbol{-}$0.81, $\boldsymbol{-}$0.66]}} & \underline{\textbf{$\boldsymbol{-}$15.8 [$\boldsymbol{-}$17.1, $\boldsymbol{-}$14.7]}} \\
+ & C & \textbf{+0.1 [$\boldsymbol{-}$2.1, 2.3]} & \underline{\textbf{$\boldsymbol{-}$1.49 [$\boldsymbol{-}$1.58, $\boldsymbol{-}$1.41]}} & \underline{\textbf{$\boldsymbol{-}$6.1 [$\boldsymbol{-}$7.5, $\boldsymbol{-}$4.6]}} \\
+ & E & \underline{\textbf{$\boldsymbol{-}$412.9 [$\boldsymbol{-}$417.8, $\boldsymbol{-}$408.2]}} & \textbf{$\boldsymbol{-}$0.03 [$\boldsymbol{-}$0.09, 0.02]} & \textbf{+22.5 [21.3, 23.6]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Ablation: Persistence versus Smoothing}
+We next separate the two ideas. Adding a 3-sample moving average to the persistence rule does not help: on the drift-heavy, default and spiky workloads it raises the sustained gap from 3.06, 2.51 and 4.43 to 3.45, 2.88 and 4.66, and the delay from 38.5, 31.9 and 34.6 to 43.3, 36.7 and 40.6 ticks, while the reconciliation count changes little (101.9, 79.3 and 116.8 against 101.0, 72.1 and 124.6). Smoothing the naive event-driven policy cuts its reconciliations by 36--52\% (to 167.2, 129.8 and 256.2), but only by delaying it (delay 34.3, 27.1 and 29.4 instead of 15.4, 12.0 and 12.1 ticks), and it remains far more expensive than persistence. Fig.~\ref{fig:window} sweeps the window $w\in\{1,2,3,5,8\}$. A window of 1 (no smoothing) gives the lowest gap and delay everywhere, and larger windows lower the reconciliation count only because the twin reacts later. We conjecture that the lag makes the first update capture a half-updated value, which invites a second update; we did not test this directly. The gain therefore comes from persistence, and the earlier idea of a moving-average twin is not supported by our data.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{images/fig2_window.png}
+\caption{Effect of the moving-average window on the persistence policy (Our Work); $w{=}1$ means no smoothing.}
+\label{fig:window}
+\end{figure}
+
+\subsection{Sensitivity to $\theta$ and $c$}
+We varied $\theta\in\{3,4,5,6\}$ and $c\in\{2,3,4\}$ (30 seeds), re-matching periodic to each setting. Persistence lowers the sustained gap against matched periodic in \textbf{all 36 settings}, by 4--45\%: by 30--39\% on the drift-heavy workload, 29--45\% on the default workload and 4--20\% on the spiky workload, and by 35\%, 42\% and 14\% at the main setting ($\theta{=}4$, $c{=}3$). For $c\ge3$ the gain is 10--42\% on every workload, but with $c{=}2$ it falls to 4--6\% on the spiky workload. This agrees with Eq.~\eqref{eq:transient}: with $c{=}2$ the policy accepts episodes of 6 ticks or more, and the spikes last 7 ticks.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{images/fig3_edgesimpy.png}
+\caption{Phase 2 results in EdgeSimPy \cite{souza2023edgesimpy} for persistence (Our Work) and the cost-matched and event-driven policies (Baseline) (10 seeds, mean, error bars: one standard deviation). Migrations are actual \texttt{provision} calls that moved a service. Mean reconciliations per run (drift-heavy, default, spiky): persistence 102.7, 76.0, 126.0; matched periodic ($T{=}56$, 72, 46 ticks) 102.0, 78.0, 126.0; matched cooldown ($D{=}50$, 70, 45 ticks) 103.4, 72.7, 123.8; naive event-driven 272.0, 219.1, 536.4.}
+\label{fig:edge}
+\end{figure*}
+
+\subsection{Phase 2: EdgeSimPy}
+Fig.~\ref{fig:edge} repeats the comparison in EdgeSimPy, with every cost-matched baseline within 3.3 reconciliations of persistence. The reconciliation counts agree with Phase 1, so the policy behaves the same inside the simulator. Against naive event-driven reconciliation, persistence makes \textbf{51--74\% fewer migrations}, which is the quantity that matters for Kubernetes. Persistence makes 15.5, 10.8 and 17.7 migrations per run, against 31.5, 22.0 and 67.6 for event-driven, 17.6, 16.7 and 22.5 for matched periodic and 19.1, 14.5 and 23.6 for the matched cooldown. At the same reconciliation budget it therefore makes \textbf{12--35\% fewer migrations} than matched periodic and \textbf{19--26\% fewer} than the matched cooldown, and all six differences are significant. The reason is that the baselines spend part of their budget on reconciliations that move a service and then move it back. Persistence also lowers the sustained gap by 0.84--1.60 units against periodic and 0.90--1.73 units against the cooldown, and lowers load imbalance against the cooldown on all three workloads (by 1.15--1.91 units, significant); against periodic the imbalance is significantly lower only on the default workload.
+
+Naive event-driven reconciliation balances load best and tracks best on the first two workloads (its gap is lower by 1.07 and 0.53 units), while the two policies tie on the spiky workload. The cost-weighted comparison turns this trade-off into a single number. Against event-driven reconciliation the break-even price is $\alpha^\ast{=}66$ (95\% CI 54--86), 47 (37--59) and 0.8 ($-$1.3--2.8) for the three workloads: persistence is the cheaper policy whenever one migration costs more than the tracking error of about 50--70 ticks, and on the spiky workload at practically any price. Against the matched periodic and cooldown policies no price is needed, because persistence has both the lower gap and fewer migrations and is cheaper for every $\alpha\ge0$.
+
+\subsection{Where Persistence Stops Paying Off}
+Fig.~\ref{fig:spike} shows the spike-amplitude sweep. Persistence is the only policy whose behavior does not depend on the amplitude: its reconciliation count stays between 69 and 74, its gap between 2.45 and 2.55, and its false reconciliations below one per run. It beats the matched periodic policy and the matched cooldown at \textbf{every amplitude}; the cooldown's gap grows from 2.93 to 4.98 as spikes grow, because more of its budget is spent on spikes. The raised-threshold policy shows the boundary of our claim. When spikes are much smaller than real jumps ($a{=}2$), it uses the same budget as persistence (68 against 69 reconciliations) with a 12\% lower gap and a 28\% shorter delay, and at $a{=}4$ it is still better for 13\% more reconciliations. From $a{=}6$ on, however, it needs 1.6--2.5 times as many reconciliations as persistence and makes 26--55 false reconciliations per run, and at $a{=}14$ its gap is higher as well. An amplitude threshold is therefore the better tool when spikes are known to be well below the shifts that matter; persistence is the better default when they are not, or when their size is unknown.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{images/fig2_spike_sweep.png}
+\caption{Spike-amplitude sweep on the default workload, persistence (Our Work) against the other policies (Baseline) (30 seeds; periodic and cooldown re-matched at every amplitude). The dash-dotted line marks the size of a real jump.}
+\label{fig:spike}
+\end{figure}
+
+\section{Discussion}\label{sec:discussion}
+The results show a trade-off, not a free win. Naive event-driven reconciliation tracks the sustained demand best, or ties, because it acts on everything; periodic reconciliation and a cooldown limit the number of actions, but neither controls \emph{which} samples cause them. Persistence controls exactly that, which is why it beats both at the same budget in every tested setting, including every spike amplitude. Against unrestricted event-driven reconciliation the choice depends on the price of a migration, and the break-even analysis gives that price explicitly. Practical guidance follows from Eq.~\eqref{eq:transient}: choose $(c-1)\Delta$ at least as long as the transients to be ignored, and choose $\theta$ below the smallest change that matters; if spikes are known to be much smaller than the relevant shifts, an amplitude threshold alone is the simpler and faster choice.
+
+The negative smoothing result is useful in itself: a moving-average twin is a common design choice, and in these workloads it only added lag. Finally, Age of Information was identical for all policies by design, so a study that ranks reconciliation policies by AoI alone would learn nothing; the metrics used here depend on the decision rule. The persistence rule is the time-to-trigger of cellular handover and the pending period of an alert rule, so its value here is not novelty but evidence: it shows, with ground truth and against the baselines that practitioners actually use, when this familiar mechanism is the right trigger for a digital twin.
+
+\section{Limitations}\label{sec:limits}
+All workloads are synthetic and generated by us, so the sizes of the gains describe the simulator and not production traffic. The policy was not run on a real Kubernetes cluster, so API latency, scheduling delay and migration cost were not measured; cost is counted in reconciliations and migrations, and the break-even price is expressed in tracking error rather than in seconds or joules. Our original proposal also planned network impairments and energy measurements, which this study does not cover. Ground-truth labels exist only because we inject the jumps and spikes. The thresholds $\theta$ and $c$ were fixed in the main comparison, and the sensitivity study covers a small grid. In EdgeSimPy the demand does not feed the simulator's own resource model, the placement is confined to three servers, the migration rule is greedy, and only 10 seeds were run. We compared against periodic, event-driven and cooldown baselines, but not against tuned autoscalers or CUSUM-style detectors.
+
+\subsection{Threats to Validity and Corrective Actions}
+Our first version of the experiments had five flaws that we corrected. (1) The three policies ran on different random workloads; every policy now replays the same seeded trace. (2) The ``naive'' baseline secretly used the moving average and a different threshold; the baselines now use identical thresholds and raw telemetry. (3) The first comparison used one run and no statistics; we now use 50 paired seeds with bootstrap intervals. (4) Average AoI was constant and was presented as evidence; it is now a control, and we measure gap, delay and false reconciliations. (5) The first EdgeSimPy run had no baseline, no seed, a hard-coded chart, a threshold unlike Phase 1, and, in an early revision, services herding onto one server; all are fixed. An early headline claim of lower total overhead did not survive the corrected comparison and was dropped. In this revision we also re-matched the periodic baseline in EdgeSimPy with the simulator's own counting rule, which had previously left it one round short.
+
+\section{Future Work}\label{sec:future}
+We plan to (1) deploy the policy on a \texttt{kind} cluster and measure real migration cost and latency, for example with fault and delay injection, so that the break-even price can be stated in physical units; (2) replace synthetic traces with public production traces; (3) compare against Kubernetes HPA stabilization settings and CUSUM or EWMA detectors; (4) adapt $\theta$ and $c$ online, for example by switching to an amplitude threshold when spikes are observed to be small; and (5) add a sign-aware persistence test and per-service thresholds.
+
+\section{Conclusion}\label{sec:conclusion}
+This paper asked when a Digital Twin should trigger infrastructure reconciliation in an edge-cloud Kubernetes setting. We separated the sampling loop, which keeps the twin fresh, from the decision loop, which decides when a fresh sample justifies a costly action such as a pod migration, and we studied the simplest decision rule that uses duration as evidence: reconcile a service only when its telemetry stays more than $\theta$ away from the last reconciled state for $c$ consecutive samples. Two short bounds describe the rule completely: transients shorter than $(c-1)\Delta+1$ ticks are never acted on, and sustained shifts are acted on within $(c-1)\Delta$ to $c\Delta-1$ ticks.
+
+The evaluation, based on injected ground truth, 50 paired seeds and baselines matched to the same reconciliation budget, gives a consistent picture. At equal cost, persistence follows the sustained demand 14--43\% more closely than periodic reconciliation and 22--41\% more closely than a cooldown, reacts sooner than both, and in EdgeSimPy makes 12--35\% fewer migrations than either; the advantage over periodic held in all 36 tested parameter settings. Compared with naive event-driven reconciliation, it needs 62--77\% fewer reconciliations and 51--74\% fewer migrations, and it is the cheaper policy whenever a migration costs more than the tracking error of about 50--70 ticks. The spike-amplitude sweep marks the limit of the result: when spikes are known to be much smaller than real shifts, a raised amplitude threshold reacts faster at the same cost, but persistence is the only rule that stays stable across all spike sizes. Smoothing the twin with a moving average does not help and only adds lag.
+
+These conclusions come from simulation with synthetic workloads. The natural next step is to run the same policies on a real Kubernetes cluster with production traces, measured migration costs and network impairments, and to compare them with tuned autoscalers and change detectors. Because the rule is cheap, easy to explain and easy to tune from the expected spike duration, we believe it is a practical default for twin-driven orchestration until such evidence is available.
+
+\begin{thebibliography}{33}
+\bibitem{shi2016edge} W.~Shi, J.~Cao, Q.~Zhang, Y.~Li, and L.~Xu, ``Edge computing: Vision and challenges,'' \emph{IEEE Internet Things J.}, vol.~3, no.~5, pp. 637--646, 2016, doi: 10.1109/JIOT.2016.2579198.
+\bibitem{satyanarayanan2017emergence} M.~Satyanarayanan, ``The emergence of edge computing,'' \emph{Computer}, vol.~50, no.~1, pp. 30--39, 2017, doi: 10.1109/MC.2017.9.
+\bibitem{burns2016borg} B.~Burns, B.~Grant, D.~Oppenheimer, E.~Brewer, and J.~Wilkes, ``Borg, Omega, and Kubernetes,'' \emph{ACM Queue}, vol.~14, no.~1, pp. 70--93, 2016, doi: 10.1145/2898442.2898444.
+\bibitem{kephart2003vision} J.~O. Kephart and D.~M. Chess, ``The vision of autonomic computing,'' \emph{Computer}, vol.~36, no.~1, pp. 41--50, 2003, doi: 10.1109/MC.2003.1160055.
+\bibitem{grieves2017digital} M.~Grieves and J.~Vickers, ``Digital twin: Mitigating unpredictable, undesirable emergent behavior in complex systems,'' in \emph{Transdisciplinary Perspectives on Complex Systems}. Springer, 2017, pp. 85--113, doi: 10.1007/978-3-319-38756-7\_4.
+\bibitem{tao2019digital} F.~Tao, H.~Zhang, A.~Liu, and A.~Y.~C. Nee, ``Digital twin in industry: State-of-the-art,'' \emph{IEEE Trans. Ind. Informat.}, vol.~15, no.~4, pp. 2405--2415, 2019, doi: 10.1109/TII.2018.2873186.
+\bibitem{fuller2020digital} A.~Fuller, Z.~Fan, C.~Day, and C.~Barlow, ``Digital twin: Enabling technologies, challenges and open research,'' \emph{IEEE Access}, vol.~8, pp. 108952--108971, 2020, doi: 10.1109/ACCESS.2020.2998358.
+\bibitem{borsatti2024kubetwin} D.~Borsatti, W.~Cerroni, L.~Foschini, G.~Ya.~Grabarnik, L.~Manca, F.~Poltronieri, D.~Scotece, L.~Shwartz, C.~Stefanelli, M.~Tortonesi, and M.~Zaccarini, ``KubeTwin: A digital twin framework for Kubernetes deployments at scale,'' \emph{IEEE Trans. Netw. Service Manag.}, vol.~21, no.~4, pp. 3889--3903, 2024, doi: 10.1109/TNSM.2024.3405175.
+\bibitem{li2025dro} Y.~Li, J.~Chen, and C.~Yi, ``Distributionally robust optimization for digital twin service provisioning over edge computing,'' in \emph{Proc. IEEE INFOCOM Workshops}, 2025, pp. 1--6, doi: 10.1109/INFOCOMWKSHPS65812.2025.11152952.
+\bibitem{wang2018survey} S.~Wang, J.~Xu, N.~Zhang, and Y.~Liu, ``A survey on service migration in mobile edge computing,'' \emph{IEEE Access}, vol.~6, pp. 23511--23528, 2018, doi: 10.1109/ACCESS.2018.2828102.
+\bibitem{machen2018live} A.~Machen, S.~Wang, K.~K. Leung, B.~J. Ko, and T.~Salonidis, ``Live service migration in mobile edge clouds,'' \emph{IEEE Wireless Commun.}, vol.~25, no.~1, pp. 140--147, 2018, doi: 10.1109/MWC.2017.1700011.
+\bibitem{k8shpa} Kubernetes Authors, ``Horizontal Pod Autoscaling,'' Kubernetes Documentation. [Online]. Available: \url{https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/} (accessed Nov. 29, 2026).
+\bibitem{qu2018auto} C.~Qu, R.~N. Calheiros, and R.~Buyya, ``Auto-scaling web applications in clouds: A taxonomy and survey,'' \emph{ACM Comput. Surv.}, vol.~51, no.~4, Art. no.~73, 2018, doi: 10.1145/3148149.
+\bibitem{rzadca2020autopilot} K.~Rzadca \emph{et al.}, ``Autopilot: Workload autoscaling at Google,'' in \emph{Proc. 15th Eur. Conf. Comput. Syst. (EuroSys)}, 2020, pp. 1--16, doi: 10.1145/3342195.3387524.
+\bibitem{kaul2012status} S.~Kaul, R.~Yates, and M.~Gruteser, ``Real-time status: How often should one update?'' in \emph{Proc. IEEE INFOCOM}, 2012, pp. 2731--2735, doi: 10.1109/INFCOM.2012.6195689.
+\bibitem{yates2019age} R.~D. Yates and S.~K. Kaul, ``The age of information: Real-time status updating by multiple sources,'' \emph{IEEE Trans. Inf. Theory}, vol.~65, no.~3, pp. 1807--1827, 2019, doi: 10.1109/TIT.2018.2871079.
+\bibitem{heemels2012introduction} W.~P. M.~H. Heemels, K.~H. Johansson, and P.~Tabuada, ``An introduction to event-triggered and self-triggered control,'' in \emph{Proc. IEEE Conf. Decision Control}, 2012, pp. 3270--3285, doi: 10.1109/CDC.2012.6425820.
+\bibitem{page1954continuous} E.~S. Page, ``Continuous inspection schemes,'' \emph{Biometrika}, vol.~41, no.~1/2, pp. 100--115, 1954, doi: 10.2307/2333009.
+\bibitem{lopezperez2012mobility} D.~L\'opez-P\'erez, I.~G\"uven\c{c}, and X.~Chu, ``Mobility management challenges in 3GPP heterogeneous networks,'' \emph{IEEE Commun. Mag.}, vol.~50, no.~12, pp. 70--78, 2012, doi: 10.1109/MCOM.2012.6384454.
+\bibitem{prometheus} Prometheus Authors, ``Alerting rules,'' Prometheus Documentation. [Online]. Available: \url{https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/} (accessed Nov. 29, 2026).
+\bibitem{souza2023edgesimpy} P.~S.~S. Souza, T.~Ferreto, and R.~N. Calheiros, ``EdgeSimPy: Python-based modeling and simulation of edge computing resource management policies,'' \emph{Future Gener. Comput. Syst.}, vol.~148, pp. 446--459, 2023, doi: 10.1016/j.future.2023.06.013.
+\bibitem{guo2024age} Y.~Guo, Y.~Fu, Y.~Zhang, and T.~Q.~S. Quek, ``Age-of-information and energy optimization in digital twin edge networks,'' in \emph{Proc. IEEE Global Commun. Conf. (GLOBECOM)}, 2024, pp. 3194--3200, doi: 10.1109/GLOBECOM52923.2024.10901362.
+\bibitem{li2025budget} Y.~Li, W.~Liang, Z.~Xu, W.~Xu, and X.~Jia, ``Budget-constrained digital twin synchronization and its application on fidelity-aware queries in edge computing,'' \emph{IEEE Trans. Mobile Comput.}, vol.~24, no.~1, pp. 165--182, 2025, doi: 10.1109/TMC.2024.3455357.
+\bibitem{wang2019dynamic} S.~Wang, R.~Urgaonkar, M.~Zafer, T.~He, K.~Chan, and K.~K. Leung, ``Dynamic service migration in mobile edge computing based on Markov decision process,'' \emph{IEEE/ACM Trans. Netw.}, vol.~27, no.~3, pp. 1272--1288, 2019, doi: 10.1109/TNET.2019.2916577.
+\bibitem{beloglazov2013managing} A.~Beloglazov and R.~Buyya, ``Managing overloaded hosts for dynamic consolidation of virtual machines in cloud data centers under quality of service constraints,'' \emph{IEEE Trans. Parallel Distrib. Syst.}, vol.~24, no.~7, pp. 1366--1379, 2013, doi: 10.1109/TPDS.2012.240.
+\bibitem{yates2021age} R.~D. Yates, Y.~Sun, D.~R. Brown, S.~K. Kaul, E.~Modiano, and S.~Ulukus, ``Age of information: An introduction and survey,'' \emph{IEEE J. Sel. Areas Commun.}, vol.~39, no.~5, pp. 1183--1210, 2021, doi: 10.1109/JSAC.2021.3065072.
+\bibitem{maatouk2020age} A.~Maatouk, S.~Kriouile, M.~Assaad, and A.~Ephremides, ``The age of incorrect information: A new performance metric for status updates,'' \emph{IEEE/ACM Trans. Netw.}, vol.~28, no.~5, pp. 2215--2228, 2020, doi: 10.1109/TNET.2020.3005549.
+\bibitem{uysal2022semantic} E.~Uysal \emph{et al.}, ``Semantic communications in networked systems: A data significance perspective,'' \emph{IEEE Netw.}, vol.~36, no.~4, pp. 233--240, 2022, doi: 10.1109/MNET.106.2100636.
+\bibitem{astrom2002comparison} K.~J. {\AA}str{\"o}m and B.~M. Bernhardsson, ``Comparison of Riemann and Lebesgue sampling for first order stochastic systems,'' in \emph{Proc. IEEE Conf. Decision Control}, vol.~2, 2002, pp. 2011--2016, doi: 10.1109/CDC.2002.1184824.
+\bibitem{roberts1959control} S.~W. Roberts, ``Control chart tests based on geometric moving averages,'' \emph{Technometrics}, vol.~1, no.~3, pp. 239--250, 1959, doi: 10.1080/00401706.1959.10489860.
+\bibitem{basseville1993detection} M.~Basseville and I.~V. Nikiforov, \emph{Detection of Abrupt Changes: Theory and Application}. Englewood Cliffs, NJ, USA: Prentice Hall, 1993.
+\bibitem{nandhakumar2024edgeaisim} A.~R. Nandhakumar, A.~Baranwal, P.~Choudhary, M.~Golec, and S.~S. Gill, ``EdgeAISim: A toolkit for simulation and modelling of {AI} models in edge computing environments,'' \emph{Meas.: Sensors}, vol.~31, Art. no.~100939, 2024, doi: 10.1016/j.measen.2023.100939.
+\bibitem{efron1993introduction} B.~Efron and R.~J. Tibshirani, \emph{An Introduction to the Bootstrap}. New York, NY, USA: Chapman \& Hall, 1993.
+\end{thebibliography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{images/author-kaleem.png}}]{Muhammad Kaleem Akhtar}
+is a student in the Department of Computer Science at FAST-NUCES, Islamabad. His research focuses on edge-cloud architectures, cloud-native infrastructure, and Digital Twin synchronization.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{images/author-saeed.png}}]{Mohammed Saeed}
+is a computer science researcher at FAST-NUCES, Pakistan, with four years of industry experience building distributed cloud systems. His research focuses on state reconciliation for edge-cloud infrastructure and Digital Twins.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{images/author-bash.jpg}}]{Basharat Hussain}
+received his Ph.D. degree in Computer Science from COMSATS University Islamabad, Pakistan. He is currently an Assistant Professor with the National University of Computer and Emerging Sciences (FAST-NUCES), Islamabad. His research interests include Intelligent Transportation Systems, Autonomous Vehicles, Large Language Models, Retrieval-Augmented Generation, and efficient model training and deployment.
+\end{IEEEbiography}
+
+\end{document}

@@ -44,11 +44,15 @@ print(g.to_string())
 
 style = {"Persistence": ("o", "-"), "Event-driven": ("^", "--"), "Event-driven, theta=6": ("v", "--"),
          "Event + cooldown (matched)": ("P", ":"), "Periodic (matched)": ("s", ":")}
+TAG = {"Persistence": "Persistence (Our Work)", "Event-driven": "Event-driven (Baseline)",
+       "Event-driven, theta=6": "Event-driven, theta=6 (Baseline)",
+       "Event + cooldown (matched)": "Event + cooldown, matched (Baseline)",
+       "Periodic (matched)": "Periodic, matched (Baseline)"}
 fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.8))
 for pn, (m, ls) in style.items():
     q = g.xs(pn, level="policy")
-    axs[0].plot(q.index, q.recs, marker=m, ls=ls, ms=4, label=pn)
-    axs[1].plot(q.index, q.sustained_gap, marker=m, ls=ls, ms=4, label=pn)
+    axs[0].plot(q.index, q.recs, marker=m, ls=ls, ms=4, label=TAG[pn])
+    axs[1].plot(q.index, q.sustained_gap, marker=m, ls=ls, ms=4, label=TAG[pn])
 axs[0].set_yscale("log"); axs[0].set_ylabel("Reconciliations (log)")
 axs[1].set_ylabel("Sustained gap")
 for ax in axs:
