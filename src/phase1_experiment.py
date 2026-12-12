@@ -107,14 +107,17 @@ if __name__ == "__main__":
     print(sdf[sdf.metric.isin(["recs", "sustained_gap", "delay"])].to_string(index=False))
 
     # Figure: cost vs sustained gap, periodic frontier line, one panel per workload
+    LEGEND = {"Event raw": "Event raw (Baseline)", "Event MA": "Event MA (Baseline)",
+              "Persistence + MA (w=3)": "Persistence + MA, w=3 (Our Work, ablation)",
+              "Persistence (proposed)": "Persistence (Our Work)", "Periodic matched": "Periodic matched (Baseline)"}
     sw = pd.DataFrame(sweep); fig, axs = plt.subplots(1, 3, figsize=(13, 4), sharey=False)
     mk = {"Event raw": "^", "Event MA": "v", "Persistence + MA (w=3)": "D", "Persistence (proposed)": "o", "Periodic matched": "s"}
     for ax, w in zip(axs, WORKLOADS):
-        f = sw[sw.workload == w]; ax.plot(f.recs, f.gap, "-", color="gray", label="Periodic (sweep of T)")
+        f = sw[sw.workload == w]; ax.plot(f.recs, f.gap, "-", color="gray", label="Periodic, sweep of T (Baseline)")
         for pn, m in mk.items():
             q = df[(df.workload == w) & (df.policy == pn)]
-            ax.scatter(q.recs.mean(), q.sustained_gap.mean(), marker=m, s=70, label=pn, zorder=3)
+            ax.scatter(q.recs.mean(), q.sustained_gap.mean(), marker=m, s=70, label=LEGEND[pn], zorder=3)
         ax.set_title(w); ax.set_xlabel("Reconciliations (per-service, 1000 ticks)"); ax.grid(alpha=.3)
-    axs[0].set_ylabel("Sustained gap (lower is better)"); axs[0].legend(fontsize=7)
-    plt.tight_layout(); plt.savefig("results/fig1_tradeoff.png", dpi=300)
+    axs[0].set_ylabel("Sustained gap (lower is better)"); fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", ncol=3, fontsize=9, frameon=False)
+    plt.tight_layout(rect=(0, .13, 1, 1)); plt.savefig("results/fig1_tradeoff.png", dpi=300)
     print("\nSaved results/fig1_tradeoff.png")

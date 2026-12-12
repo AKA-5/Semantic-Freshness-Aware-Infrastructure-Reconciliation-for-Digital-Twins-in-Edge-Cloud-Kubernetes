@@ -16,16 +16,17 @@ g = w.groupby(["workload", "window"])[["sustained_gap", "delay"]].mean().reset_i
 fig, axs = plt.subplots(1, 2, figsize=(8, 3.2))
 for wl in WL:
     d = g[g.workload == wl]
-    axs[0].plot(d.window, d.sustained_gap, marker="o", label=wl)
+    axs[0].plot(d.window, d.sustained_gap, marker="o", label=f"{wl} (Our Work)")
     axs[1].plot(d.window, d.delay, marker="o", label=wl)
 axs[0].set_ylabel("Sustained gap"); axs[1].set_ylabel("Delay after a real jump (ticks)")
+fig.suptitle("Persistence policy (Our Work): w = 1 is proposed, w > 1 is the smoothing ablation", fontsize=9)
 for a in axs: a.set_xlabel("Moving-average window w (1 = no smoothing)"); a.grid(alpha=.3)
 axs[0].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig2_window.png", dpi=300); plt.close()
 
 # ---- Figure 3: EdgeSimPy results ----
 e = pd.read_csv("results/edgesimpy_results.csv")
 order = ["event", "periodic_matched", "persistence"]
-names = {"event": "Event (raw)", "periodic_matched": "Periodic (matched)", "persistence": "Persistence"}
+names = {"event": "Event raw (Baseline)", "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
 fig, axs = plt.subplots(1, 3, figsize=(10, 3.2))
 for ax, col, ttl in zip(axs, ["migrations", "sustained_gap", "load_imbalance"],
                         ["Migrations per run", "Sustained gap", "Load imbalance"]):
@@ -34,7 +35,8 @@ for ax, col, ttl in zip(axs, ["migrations", "sustained_gap", "load_imbalance"],
         ax.bar(np.arange(3) + k * 0.27, [x.mean() for x in m], 0.27, yerr=[x.std() for x in m],
                capsize=2, label=names[p])
     ax.set_xticks(np.arange(3) + 0.27); ax.set_xticklabels(WL, fontsize=8); ax.set_title(ttl, fontsize=10)
-axs[0].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig3_edgesimpy.png", dpi=300); plt.close()
+fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", ncol=3, fontsize=8, frameon=False)
+plt.tight_layout(rect=(0, .08, 1, 1)); plt.savefig("results/fig3_edgesimpy.png", dpi=300); plt.close()
 
 # ---- Phase 2 paired statistics (persistence minus comparator) ----
 rng = np.random.default_rng(0); rows = []
