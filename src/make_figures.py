@@ -25,17 +25,19 @@ axs[0].legend(fontsize=7); plt.tight_layout(); plt.savefig("results/fig2_window.
 
 # ---- Figure 3: EdgeSimPy results ----
 e = pd.read_csv("results/edgesimpy_results.csv")
-order = ["event", "periodic_matched", "persistence"]
-names = {"event": "Event raw (Baseline)", "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
+order = ["event", "cooldown_matched", "periodic_matched", "persistence"]
+names = {"event": "Event raw (Baseline)", "cooldown_matched": "Event + cooldown, matched (Baseline)",
+         "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
+bw = 0.2
 fig, axs = plt.subplots(1, 3, figsize=(10, 3.2))
 for ax, col, ttl in zip(axs, ["migrations", "sustained_gap", "load_imbalance"],
                         ["Migrations per run", "Sustained gap", "Load imbalance"]):
     for k, p in enumerate(order):
         m = [e[(e.workload == wl) & (e.policy == p)][col] for wl in WL]
-        ax.bar(np.arange(3) + k * 0.27, [x.mean() for x in m], 0.27, yerr=[x.std() for x in m],
+        ax.bar(np.arange(3) + k * bw, [x.mean() for x in m], bw, yerr=[x.std() for x in m],
                capsize=2, label=names[p])
-    ax.set_xticks(np.arange(3) + 0.27); ax.set_xticklabels(WL, fontsize=8); ax.set_title(ttl, fontsize=10)
-fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", ncol=3, fontsize=8, frameon=False)
+    ax.set_xticks(np.arange(3) + 1.5 * bw); ax.set_xticklabels(WL, fontsize=8); ax.set_title(ttl, fontsize=10)
+fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", ncol=4, fontsize=8, frameon=False)
 plt.tight_layout(rect=(0, .08, 1, 1)); plt.savefig("results/fig3_edgesimpy.png", dpi=300); plt.close()
 
 # ---- Phase 2 paired statistics (persistence minus comparator) ----
@@ -43,7 +45,7 @@ rng = np.random.default_rng(0); rows = []
 def ci(x): m = [rng.choice(x, len(x)).mean() for _ in range(5000)]; return np.percentile(m, [2.5, 97.5])
 for wl in WL:
     a = e[(e.workload == wl) & (e.policy == "persistence")].sort_values("seed")
-    for comp in ("periodic_matched", "event"):
+    for comp in ("periodic_matched", "event", "cooldown_matched"):
         b = e[(e.workload == wl) & (e.policy == comp)].sort_values("seed")
         for m in ("recs", "migrations", "sustained_gap", "load_imbalance"):
             d = a[m].values - b[m].values; lo, hi = ci(d)

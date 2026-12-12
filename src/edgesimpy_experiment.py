@@ -2,7 +2,9 @@
 Phase 2 (v2): the same three policies inside the EdgeSimPy simulator.
 - Topology: data/sample_dataset2.json (6 edge servers, 6 services, 16 switches, 33 links ...)
 - Workload: the SAME seeded traces as Phase 1 (imported from phase1_experiment.py)
-- Policies: periodic, naive event-driven (raw telemetry), persistence (proposed)
+- Policies: periodic, naive event-driven (raw telemetry), event-driven with cooldown, persistence (proposed)
+- Cost matching: periodic is matched exactly with the EdgeSimPy counting rule (tick 0 is the
+  initial placement, so periodic fires at t = k, 2k, ... < T); the cooldown is taken from Phase 1.
 - Placement uses 3 of the 6 servers (ACTIVE); load imbalance = max server load - mean load.
 - A reconciliation = refresh the twin's state of one service and, if it helps, migrate it
   to the server with the lowest believed load.
@@ -10,7 +12,7 @@ Run everything (several minutes, parallel on multi-core PCs):  python src/edgesi
 Run one case:                      python src/edgesimpy_experiment.py --one persistence spiky 0
 Output: results/edgesimpy_results.csv
 """
-import sys, os, json, math, subprocess, warnings
+import sys, os, json, math, subprocess, warnings, csv
 import numpy as np
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +28,7 @@ def run_one(policy, workload, seed, interval=50):
     from edge_sim_py import Simulator, Service, EdgeServer
     sust, true, _ = make_trace(seed, *WORKLOADS[workload])
     st = dict(last=sust[0].copy(), pend=np.zeros(S, int), dt=np.full(S, BASE),
-              recs=0, migs=0, gap=0.0, imb=0.0, n=0, target={})
+              recs=0, migs=0, gap=0.0, imb=0.0, n=0, target={}, lastfire=np.full(S, -10**9))
 
     def home(x):                                             # where x is, or is about to be (pending migration)
         if x.server is None: return None
@@ -67,6 +69,9 @@ def run_one(policy, workload, seed, interval=50):
             fire = {x.id for x in ready}
         elif policy == "event":
             fire = {x.id for x in ready if abs(st["dt"][x.id-1] - st["last"][x.id-1]) > THR}
+        elif policy == "cooldown":                           # `interval` is the cooldown here
+            fire = {x.id for x in ready if abs(st["dt"][x.id-1] - st["last"][x.id-1]) > THR
+                    and t - st["lastfire"][x.id-1] >= interval}
         elif policy == "persistence" and t % TELE == 0:
             for x in Service.all():
                 i = x.id - 1
@@ -76,7 +81,7 @@ def run_one(policy, workload, seed, interval=50):
             fire = set()
         for x in ready:
             if x.id in fire:
-                st["pend"][x.id-1] = 0; reconcile(x, st["dt"][x.id-1])
+                st["pend"][x.id-1] = 0; st["lastfire"][x.id-1] = t; reconcile(x, st["dt"][x.id-1])
         placed = [x for x in Service.all() if x.server is not None]
         if len(placed) == S:                                 # metrics on true sustained demand
             st["gap"] += float(np.mean(np.abs(st["last"] - sust[t])))
@@ -110,17 +115,21 @@ if __name__ == "__main__":
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     from concurrent.futures import ThreadPoolExecutor
     pool = ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1))   # each run is its own process
+    with open("results/matched_T.csv") as f:              # cooldown matched in Phase 1
+        cool = {r[""]: int(r["matched_cooldown"]) for r in csv.DictReader(f)}
     rows = []
     for w in WORKLOADS:
         sem = list(pool.map(lambda s: spawn("persistence", w, s), range(N_SEEDS))); rows += sem
-        Tm = min(range(5, 101), key=lambda k: abs(S * math.ceil(T / k) - np.mean([r["recs"] for r in sem])))
+        Tm = min(range(5, 101), key=lambda k: abs(S * ((T - 1) // k) - np.mean([r["recs"] for r in sem])))
         jobs = [("event", s, 50) for s in range(N_SEEDS)] + [("periodic", s, 50) for s in range(N_SEEDS)] \
-             + [("periodic_matched", s, Tm) for s in range(N_SEEDS)]
+             + [("periodic_matched", s, Tm) for s in range(N_SEEDS)] \
+             + [("cooldown_matched", s, cool[w]) for s in range(N_SEEDS)]
         def go(j, w=w):
             pol, s, iv = j
-            r = spawn("periodic" if pol.startswith("periodic") else pol, w, s, iv); r["policy"] = pol; return r
+            base = "periodic" if pol.startswith("periodic") else "cooldown" if pol.startswith("cooldown") else pol
+            r = spawn(base, w, s, iv); r["policy"] = pol; r["interval"] = iv; return r
         rows += list(pool.map(go, jobs))
-        print("done", w, "(matched periodic T =", Tm, ")", flush=True)
+        print("done", w, "(matched periodic T =", Tm, ", cooldown =", cool[w], ")", flush=True)
     df = pd.DataFrame(rows); df.to_csv("results/edgesimpy_results.csv", index=False)
     cols = ["recs", "migrations", "sustained_gap", "load_imbalance"]
     tab = df.groupby(["workload", "policy"])[cols].agg(["mean", "std"]).round(2)

@@ -1,4 +1,4 @@
-,matched_T
-drift-heavy,59
-default,84
-spiky,48
+,matched_T,matched_cooldown
+drift-heavy,59,50
+default,84,70
+spiky,48,45
