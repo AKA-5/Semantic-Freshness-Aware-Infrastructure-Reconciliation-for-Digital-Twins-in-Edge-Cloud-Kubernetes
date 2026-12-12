@@ -118,22 +118,22 @@ for ax, w in zip(axs, WL):
     ax.margins(x=.08, y=.12)
 axs[0].set_ylabel("Sustained gap ↓")
 h = [plt.Line2D([], [], color="#B3BDC9", lw=5), plt.Line2D([], [], color=SLATE, marker="s", ls="", ms=16), plt.Line2D([], [], color=ORANGE, marker="^", ls="", ms=18), plt.Line2D([], [], color=TEAL, marker="o", ls="", ms=20)]
-fig.legend(h, ["Periodic, sweep of interval T", "Periodic matched to persistence", "Event-driven (raw)", "Persistence (proposed)"], loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(.5, 1.02))
-fig.tight_layout(rect=(0, 0, 1, .84)); save(fig, "fig1.svg")
+fig.legend(h, ["Periodic, sweep of interval T (Baseline)", "Periodic matched to persistence (Baseline)", "Event-driven raw (Baseline)", "Persistence (Our Work)"], loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(.5, 1.04))
+fig.tight_layout(rect=(0, 0, 1, .78)); save(fig, "fig1.svg")
 
 # Fig 2: moving-average window
 g = win.groupby(["workload", "window"])[["sustained_gap", "delay"]].mean().reset_index()
 fig, axs = plt.subplots(2, 1, figsize=px(900, 640), sharex=True)
 for ax, col, lab in zip(axs, ["sustained_gap", "delay"], ["Sustained gap ↓", "Delay (ticks) ↓"]):
     for w in WL:
-        d = g[g.workload == w]; ax.plot(d.window, d[col], "-o", color=WLC[w], lw=4.5, ms=13, label=w)
+        d = g[g.workload == w]; ax.plot(d.window, d[col], "-o", color=WLC[w], lw=4.5, ms=13, label=f"{w} (Our Work)")
     ax.set_ylabel(lab, fontsize=20); ax.margins(y=.15)
 axs[1].set_xlabel("Moving-average window w  (1 = no smoothing)"); axs[1].set_xticks([1, 2, 3, 5, 8])
-h, l = axs[0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=19, bbox_to_anchor=(.5, 1.01))
+h, l = axs[0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=15, bbox_to_anchor=(.5, 1.01))
 fig.tight_layout(rect=(0, 0, 1, .92)); save(fig, "fig2.svg")
 
 # Fig 3: EdgeSimPy
-names = {"event": "Event-driven (raw)", "periodic_matched": "Periodic (matched)", "persistence": "Persistence"}
+names = {"event": "Event-driven raw (Baseline)", "periodic_matched": "Periodic matched (Baseline)", "persistence": "Persistence (Our Work)"}
 cols = {"event": ORANGE, "periodic_matched": SLATE, "persistence": TEAL}
 fig, axs = plt.subplots(1, 3, figsize=px(1930, 380))
 for ax, col, ttl in zip(axs, ["migrations", "sustained_gap", "load_imbalance"], ["Migrations per run", "Sustained gap", "Load imbalance"]):
@@ -167,10 +167,10 @@ jmp = [t for ss, t, _ in jumps if ss == s and t < te]
 fig, axs = plt.subplots(3, 1, figsize=px(900, 500), sharex=True, gridspec_kw=dict(height_ratios=[3, 1, 1], hspace=.1))
 a = axs[0]; t = np.arange(te)
 a.plot(t, true[:te, s], color="#9AA7B5", lw=2.2, label="telemetry")
-a.step(t, st_p, where="post", color=TEAL, lw=5, label="persistence state")
+a.step(t, st_p, where="post", color=TEAL, lw=5, label="persistence state (Our Work)")
 for k, j in enumerate(jmp): a.axvline(j, color=NAVY, ls=(0, (4, 4)), lw=2.4, label="real shift" if k == 0 else None)
 a.set_ylabel("Demand"); a.legend(loc="lower center", bbox_to_anchor=(.5, 1.0), frameon=False, fontsize=18, ncol=3, handlelength=1.6, columnspacing=1.2)
-for ax, ev, col, lab in ((axs[1], ev_e, ORANGE, f"Event-driven: {len(ev_e)} updates"), (axs[2], ev_p, TEAL, f"Persistence: {len(ev_p)} updates")):
+for ax, ev, col, lab in ((axs[1], ev_e, ORANGE, f"Event-driven (Baseline): {len(ev_e)} updates"), (axs[2], ev_p, TEAL, f"Persistence (Our Work): {len(ev_p)} updates")):
     ax.eventplot([ev], colors=col, lineoffsets=-.35, linelengths=.7, linewidths=5); ax.set_yticks([]); ax.grid(False)
     ax.set_ylim(-.8, .9); ax.text(.0, .97, lab, transform=ax.transAxes, ha="left", va="top", fontsize=19, fontweight="bold", color=col)
     ax.spines["left"].set_visible(False)
@@ -181,7 +181,7 @@ save(fig, "fig4.svg"); n_ev, n_pe = len(ev_e), len(ev_p)
 def cls(p): return "hl" if p == PER else ""
 def mini(w):
     rows = "".join(f'<tr class="{cls(p)}"><td>{n}</td><td>{mean(w,p,"recs"):.0f}</td><td>{mean(w,p,"false_recs"):.1f}</td><td>{mean(w,p,"sustained_gap"):.2f}</td><td>{mean(w,p,"delay"):.0f}</td></tr>'
-                   for p, n in ((MAT, "Periodic"), (EVT, "Event-driven"), (PER, "Persistence")))
+                   for p, n in ((MAT, "Periodic (Baseline) [4]"), (EVT, "Event-driven (Baseline)"), (PER, "Persistence (Our Work)")))
     return f'<div class="mini"><div class="mh" style="border-color:{WLC[w]}">{w}</div><table class="t"><tr><th></th><th>Recs</th><th>False</th><th>Gap</th><th>Delay</th></tr>{rows}</table></div>'
 def sens_table():
     hdr = "".join(f'<th colspan="3" style="border-bottom:6px solid {WLC[w]}">{w}</th>' for w in WL)
@@ -196,7 +196,7 @@ def sens_table():
                 cells += f'<td style="background:{bg}">{r0(v)}</td>'
         body += f"<tr><th>θ={th}</th>{cells}</tr>"
     return f'<table class="t sens"><tr><th></th>{hdr}</tr><tr><th></th>{sub}</tr>{body}</table>'
-wl_rows = "".join(f'<tr><td><b>{w}</b></td><td>{P.WORKLOADS[w][0]}</td><td>{P.WORKLOADS[w][1]}</td><td>{P.WORKLOADS[w][2]}</td><td>{P.WORKLOADS[w][3]}</td><td>{mT[w]}</td></tr>' for w in WL)
+wl_rows = "".join(f'<tr><td><i>{w}</i></td><td>{P.WORKLOADS[w][0]}</td><td>{P.WORKLOADS[w][1]}</td><td>{P.WORKLOADS[w][2]}</td><td>{P.WORKLOADS[w][3]}</td><td>{mT[w]}</td></tr>' for w in WL)
 _q = segno.make(REPO_URL, error="m"); _w, _h = _q.symbol_size(border=1, scale=10)
 qr = _q.svg_inline(dark=NAVY, border=1, scale=10).replace("<svg ", f'<svg viewBox="0 0 {_w} {_h}" ', 1)   # viewBox so CSS can scale it
 svg = lambda n: f'<img src="{n}" style="width:100%;display:block">'
